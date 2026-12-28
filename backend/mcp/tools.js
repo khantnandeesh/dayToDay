@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 import { HttpError, objectId } from '../lib/http.js';
 import { safeFetch } from '../lib/safeFetch.js';
-import { audit } from '../services/audit.js';
+import { audit, auditMessage } from '../services/audit.js';
 import * as drive from '../services/drive.js';
 import { downloadUrl, getObject } from '../services/storage.js';
 import { createLink, decryptItem, deleteVaultItem, encryptItem } from '../services/vault.js';
@@ -97,7 +97,7 @@ export function createServer({ user, grant, req }) {
   add('account', 'security_activity', 'Recent security activity', 'Recent sign-ins, failed attempts and security changes.',
     { limit: z.number().int().min(1).max(50).default(20) }, READ, async ({ limit }) => {
       const events = await AuditLog.find({ userId: user._id }).sort({ timestamp: -1 }).limit(limit).lean();
-      return { events: events.map(({ event, level, timestamp, ip, device, message }) => ({ event, level, timestamp, ip, device, message })) };
+      return { events: events.map((entry) => ({ event: entry.event, level: entry.level, timestamp: entry.timestamp, ip: entry.ip, device: entry.device, app: entry.app, message: auditMessage(entry) })) };
     });
 
   // --- Drive ---

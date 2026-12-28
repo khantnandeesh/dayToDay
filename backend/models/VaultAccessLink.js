@@ -5,9 +5,9 @@ const vaultAccessLinkSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     vaultItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'VaultItem' },
-    itemTitle: String,
+    // Both are encrypted with a key derived from the link itself, so the database alone cannot open them.
+    title: String,
     tokenHash: { type: String, required: true, index: true },
-    // Encrypted with a key derived from the link itself, so the database alone cannot open it.
     payload: String,
     codeHash: String,
     codeExpiresAt: Date,

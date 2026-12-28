@@ -4,6 +4,9 @@ export const randomToken = (bytes = 32) => crypto.randomBytes(bytes).toString('b
 export const randomCode = () => crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
 export const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 
+/** For short values such as recovery codes, which could be guessed from a plain hash if the database leaked. */
+export const keyedHash = (value, secret) => crypto.createHmac('sha256', secret).update(String(value)).digest('hex');
+
 export function safeEqual(a, b) {
   return crypto.timingSafeEqual(
     crypto.createHash('sha256').update(String(a)).digest(),

@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 const options = { isEvalSupported: false };
 
-export default function PdfView({ url }) {
+export default function PdfView({ file }) {
   const frame = useRef(null);
   const [width, setWidth] = useState(0);
   const [pages, setPages] = useState(0);
@@ -31,7 +31,7 @@ export default function PdfView({ url }) {
         {pages > 0 && <span className="ml-2">{pages} {pages === 1 ? 'page' : 'pages'}</span>}
       </div>
       <div ref={frame} className="min-h-0 flex-1 overflow-auto">
-        <Document file={url} options={options} onLoadSuccess={({ numPages }) => setPages(numPages)} loading={<Spinner className="m-auto size-5" />} error={<p className="text-center text-sm text-muted-foreground">This PDF could not be opened.</p>}>
+        <Document file={file} options={options} onLoadSuccess={({ numPages }) => setPages(numPages)} loading={<Spinner className="m-auto size-5" />} error={<p className="text-center text-sm text-muted-foreground">This PDF could not be opened.</p>}>
           <div className="mx-auto grid w-fit gap-3">
             {width > 0 && Array.from({ length: pages }, (_, index) => <LazyPage key={index} number={index + 1} width={width * zoom} />)}
           </div>

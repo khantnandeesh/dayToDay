@@ -4,7 +4,7 @@ import { useDropzone } from 'react-dropzone';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { CopyButton } from '@/components/copy-button';
-import { FilePreview } from '@/components/file-preview';
+import { FilePreview } from '@/components/preview';
 import { EmptyState, LoadError, LoadingRows, Page } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';

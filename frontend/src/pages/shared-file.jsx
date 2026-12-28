@@ -1,7 +1,7 @@
 import { Download } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { AuthLayout } from '@/components/auth-layout';
-import { FilePreview } from '@/components/file-preview';
+import { FilePreview } from '@/components/preview';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import { useResource } from '@/hooks/use-resource';

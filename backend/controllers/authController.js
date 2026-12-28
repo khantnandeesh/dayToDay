@@ -9,11 +9,11 @@ import SystemSetting from '../models/SystemSetting.js';
 import User from '../models/User.js';
 import { env } from '../config/env.js';
 import { sendLoginCode, sendPasswordReset } from '../config/email.js';
-import { randomCode, randomToken, safeEqual, seal, sha256, unseal } from '../lib/crypto.js';
+import { keyedHash, randomCode, randomToken, safeEqual, seal, sha256, unseal } from '../lib/crypto.js';
 import { HttpError, objectId, parse } from '../lib/http.js';
 import { createLimiter } from '../lib/limiter.js';
 import { generateSecret, otpauthUrl, verifyTotp } from '../lib/totp.js';
-import { audit } from '../services/audit.js';
+import { audit, auditMessage } from '../services/audit.js';
 import { clearSessionCookie, signOutEverywhere, startSession } from '../services/sessions.js';
 
 const CHALLENGE_MINUTES = 10;
@@ -117,6 +117,10 @@ export async function login(req, res) {
     throw new HttpError(403, 'This account still uses a default password that was made public. Reset it to continue.', { reset: true });
   }
   loginFailures.reset(body.email);
+  // Older accounts were hashed with a lower cost. This is the only moment the password is known.
+  if (bcrypt.getRounds(user.password) < 12) {
+    await User.updateOne({ _id: user._id }, { password: await bcrypt.hash(body.password, 12) }).catch(() => {});
+  }
 
   if (user.role === 'admin' || user.twoFactorEnabled || usesTotp(user)) {
     return res.json(await beginChallenge(user, body.remember));
@@ -128,11 +132,14 @@ export async function login(req, res) {
 
 const challengeFilter = (token) => ({ tokenHash: sha256(token), purpose: 'login', expiresAt: { $gt: new Date() } });
 
+const recoveryHash = (code) => keyedHash(`recovery:${code}`, env.appSecret);
+
 async function useRecoveryCode(user, code) {
-  const hash = sha256(code.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const plain = code.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const hashes = [recoveryHash(plain), sha256(plain)]; // codes made before hashes were keyed still work
   const result = await User.updateOne(
-    { _id: user._id, 'totp.recoveryCodes': hash },
-    { $pull: { 'totp.recoveryCodes': hash } }
+    { _id: user._id, 'totp.recoveryCodes': { $in: hashes } },
+    { $pull: { 'totp.recoveryCodes': { $in: hashes } } }
   );
   return result.modifiedCount === 1;
 }
@@ -302,7 +309,10 @@ export async function revokeOtherSessions(req, res) {
 export async function activity(req, res) {
   const events = await AuditLog.find({ userId: req.user._id }).sort({ timestamp: -1 }).limit(20).lean();
   res.json({
-    events: events.map(({ _id, event, timestamp, ip, device, app, message, level }) => ({ id: _id, event, timestamp, ip, device, message: [app, message].filter(Boolean).join(': '), level })),
+    events: events.map((entry) => {
+      const { _id: id, event, timestamp, ip, device, app, level } = entry;
+      return { id, event, timestamp, ip, device, level, message: [app, auditMessage(entry)].filter(Boolean).join(': ') };
+    }),
   });
 }
 
@@ -310,7 +320,7 @@ export async function activity(req, res) {
 
 const newRecoveryCodes = () =>
   Array.from({ length: 8 }, () => crypto.randomBytes(5).toString('hex').replace(/(.{5})/, '$1-'));
-const hashRecoveryCodes = (codes) => codes.map((code) => sha256(code.replace('-', '')));
+const hashRecoveryCodes = (codes) => codes.map((code) => recoveryHash(code.replace('-', '')));
 
 export async function setupTotp(req, res) {
   const { password } = parse(z.object({ password: anyPassword }), req.body);

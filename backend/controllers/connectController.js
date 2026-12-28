@@ -3,7 +3,7 @@ import AuditLog from '../models/AuditLog.js';
 import McpGrant from '../models/McpGrant.js';
 import { HttpError, objectId, parse } from '../lib/http.js';
 import { OAuthError, SCOPES, approve, checkAuthorization, deny } from '../mcp/oauth.js';
-import { audit } from '../services/audit.js';
+import { audit, auditMessage } from '../services/audit.js';
 import { revokeGrants } from '../services/sessions.js';
 
 const params = z.record(z.string(), z.string().max(2000));
@@ -43,7 +43,7 @@ export async function apps(req, res) {
   res.json({
     permissions: Object.entries(SCOPES).map(([id, label]) => ({ id, label })),
     apps: grants.map((grant) => ({ id: grant._id, name: grant.clientName, scopes: grant.scopes, createdAt: grant.createdAt, lastUsed: grant.lastUsed })),
-    activity: activity.map((entry) => ({ id: entry._id, event: entry.event, app: entry.app, message: entry.message, level: entry.level, timestamp: entry.timestamp })),
+    activity: activity.map((entry) => ({ id: entry._id, event: entry.event, app: entry.app, message: auditMessage(entry), level: entry.level, timestamp: entry.timestamp })),
   });
 }
 

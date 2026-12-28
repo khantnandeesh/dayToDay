@@ -203,5 +203,5 @@ export async function logs(req, res) {
   const match = new RegExp(escapeRegExp(q), 'i');
   const filter = q ? { $or: [{ event: match }, { user: match }, { ip: match }, { message: match }] } : {};
   const result = await page(AuditLog, filter, { sort: { timestamp: -1 }, current });
-  res.json({ ...result, rows: result.rows.map(({ _id, ...row }) => ({ id: _id, ...row })) });
+  res.json({ ...result, rows: result.rows.map(({ _id, sealed: _sealed, ...row }) => ({ id: _id, ...row })) });
 }

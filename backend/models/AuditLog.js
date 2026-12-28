@@ -9,6 +9,7 @@ const auditLogSchema = new mongoose.Schema({
   ip: String,
   device: String,
   message: String,
+  sealed: String, // the message, encrypted, when it names something in the vault
   app: String, // the AI app that did this, if one did
 });
 

@@ -46,7 +46,7 @@ export async function createLink(userId, item, data, minutes) {
   const link = await VaultAccessLink.create({
     user: userId,
     vaultItemId: item._id,
-    itemTitle: data.title,
+    title: seal(data.title, token, 'vault-link-title'),
     tokenHash: sha256(token),
     payload: seal({ title: data.title, type: item.type, fields: data.fields || [], notes: data.notes || '' }, token, 'vault-link'),
     expiresAt,
@@ -66,11 +66,13 @@ async function findLink(token, extra = {}) {
   return link;
 }
 
+const linkTitle = (link, token) => (link.title ? unseal(link.title, token, 'vault-link-title') : 'Vault item');
+
 export async function describeLink(token) {
   const link = await findLink(token);
   const user = await User.findById(link.user);
   return {
-    title: link.itemTitle,
+    title: linkTitle(link, token),
     expiresAt: link.expiresAt,
     sentTo: user.email.replace(/^(.).*(@.*)$/, '$1•••$2'),
   };
@@ -87,7 +89,7 @@ export async function sendLinkCode(token) {
   link.codeExpiresAt = new Date(Date.now() + 10 * 60_000);
   link.sends += 1;
   await link.save();
-  await sendVaultCode(user.email, code, link.itemTitle);
+  await sendVaultCode(user.email, code, linkTitle(link, token));
 }
 
 export async function openLink(token, code) {

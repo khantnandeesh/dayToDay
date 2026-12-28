@@ -2,6 +2,7 @@ import McpOAuthClient from '../models/McpOAuthClient.js';
 import Session from '../models/Session.js';
 import User from '../models/User.js';
 import VaultAccessLink from '../models/VaultAccessLink.js';
+import { sealOldEntries } from '../services/audit.js';
 import { emailProvider } from './email.js';
 import { env, isProduction } from './env.js';
 
@@ -21,6 +22,8 @@ export async function prepareData() {
   if (sessions.deletedCount || links.deletedCount || clients.modifiedCount) {
     console.log(`Cleaned up ${sessions.deletedCount} old sessions, ${links.deletedCount} old vault links, ${clients.modifiedCount} published app secrets`);
   }
+
+  await sealOldEntries();
 
   if (isProduction) {
     if (!env.appSecret) console.warn('JWT_SECRET is missing or uses the published default. Authenticator apps are disabled until it is set.');

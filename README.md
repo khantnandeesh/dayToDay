@@ -39,7 +39,7 @@ Vault tools also need you to open the vault for AI apps, for 15 minutes to 8 hou
 - **AI access to the vault:** the one case where the server gets the vault key. It is sealed for the trip with ML-KEM-768, kept in memory only, and dropped when the time is up.
 - **Sign-in:** bcrypt passwords and a second step by email or authenticator app, with recovery codes. Admins always need the second step.
 - **Sessions and app tokens:** random values, stored only as SHA-256 hashes, and revocable at once.
-- **Drive:** files are encrypted by the storage provider, not end to end. Put secrets in the vault.
+- **Drive:** file storage with folders, trash, public links, and previews for Office files, PDFs, photos, media and archives (a zip opens in place, without downloading it)
 
 ## Commands
 
