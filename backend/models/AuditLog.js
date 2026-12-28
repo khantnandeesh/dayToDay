@@ -1,71 +1,14 @@
 import mongoose from 'mongoose';
 
-const auditLogSchema = new mongoose.Schema(
-  {
-    timestamp: {
-      type: Date,
-      default: Date.now,
-      index: true,
-    },
-    level: {
-      type: String,
-      enum: ['INFO', 'WARN', 'ERROR'],
-      default: 'INFO',
-      index: true,
-    },
-    event: {
-      type: String,
-      required: true,
-      index: true,
-    },
-    user: {
-      type: String,
-      index: true,
-    },
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      index: true,
-    },
-    adminUser: {
-      type: String,
-    },
-    adminId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-    },
-    ip: {
-      type: String,
-      default: '127.0.0.1',
-    },
-    device: {
-      type: String,
-      default: 'Unknown Device',
-    },
-    result: {
-      type: String,
-      default: 'Success',
-      index: true,
-    },
-    target: {
-      type: String,
-    },
-    message: {
-      type: String,
-    },
-    metadata: {
-      type: mongoose.Schema.Types.Mixed,
-    },
-  },
-  {
-    timestamps: true,
-  }
-);
+const auditLogSchema = new mongoose.Schema({
+  timestamp: { type: Date, default: Date.now, index: true },
+  level: { type: String, enum: ['INFO', 'WARN', 'ERROR'], default: 'INFO' },
+  event: { type: String, required: true, index: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+  user: String,
+  ip: String,
+  device: String,
+  message: String,
+});
 
-// Compound index for fast queries & sorting in admin panel
-auditLogSchema.index({ timestamp: -1, event: 1 });
-auditLogSchema.index({ user: 1, timestamp: -1 });
-
-const AuditLog = mongoose.model('AuditLog', auditLogSchema);
-
-export default AuditLog;
+export default mongoose.model('AuditLog', auditLogSchema);

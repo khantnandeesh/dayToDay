@@ -1,53 +1,18 @@
 import mongoose from 'mongoose';
-import dotenv from 'dotenv';
-import { seedInitialData } from './seedAdmin.js';
+import { env, isProduction } from './env.js';
 
-dotenv.config();
-
-let isInMemoryDb = false;
-let mongoMemoryServerInstance = null;
-
-export const getDbStatus = () => {
-  return {
-    connected: mongoose.connection.readyState === 1,
-    isInMemory: isInMemoryDb,
-    host: mongoose.connection.host || 'none',
-    readyState: mongoose.connection.readyState,
-  };
-};
-
-const connectDB = async () => {
-  if (process.env.MONGODB_URI) {
-    try {
-      const conn = await mongoose.connect(process.env.MONGODB_URI, {
-        useNewUrlParser: true,
-        useUnifiedTopology: true,
-      });
-      isInMemoryDb = false;
-      console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
-      await seedInitialData();
-      return conn;
-    } catch (error) {
-      console.error(`⚠️ Error connecting to configured MongoDB: ${error.message}`);
-      console.warn('Falling back to In-Memory MongoDB engine...');
-    }
+export default async function connectDB() {
+  if (env.mongoUri) {
+    await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10_000 });
+    console.log('MongoDB connected');
+    return;
   }
 
-  try {
-    const { MongoMemoryServer } = await import('mongodb-memory-server');
-    mongoMemoryServerInstance = await MongoMemoryServer.create();
-    const uri = mongoMemoryServerInstance.getUri();
-    const conn = await mongoose.connect(uri, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
-    isInMemoryDb = true;
-    console.log(`✅ In-Memory MongoDB Engine Started & Connected (${uri})`);
-    await seedInitialData();
-    return conn;
-  } catch (memError) {
-    console.error('❌ Failed to initialize database:', memError.message);
-  }
-};
+  // Never start production on an empty throwaway database.
+  if (isProduction) throw new Error('MONGODB_URI is not set');
 
-export default connectDB;
+  const { MongoMemoryServer } = await import('mongodb-memory-server');
+  const memory = await MongoMemoryServer.create();
+  await mongoose.connect(memory.getUri());
+  console.log('Using a temporary in-memory MongoDB. Data is lost when the server stops.');
+}

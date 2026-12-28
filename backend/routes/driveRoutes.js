@@ -1,36 +1,25 @@
 import express from 'express';
+import * as drive from '../controllers/driveController.js';
+import { handle } from '../lib/http.js';
+import { ipLimit } from '../lib/limiter.js';
 import { protect } from '../middleware/auth.js';
-import {
-  getUploadUrl,
-  saveFileMetadata,
-  getDriveContent,
-  createFolder,
-  getFileUrl,
-  deleteItem,
-  shareItem,
-  getPublicFile,
-  restoreItem,
-  renameItem,
-  deletePermanent,
-  revokeShare
-} from '../controllers/driveController.js';
 
 const router = express.Router();
 
-router.get('/public/:token', getPublicFile); // Public route
+router.get('/public/:token', ipLimit(60, 5), handle(drive.publicFile));
 
-router.use(protect); // All routes protected
-
-router.get('/content', getDriveContent);
-router.post('/upload-url', getUploadUrl);
-router.post('/finalize', saveFileMetadata);
-router.post('/folder', createFolder);
-router.get('/file/:fileId/url', getFileUrl);
-router.post('/delete', deleteItem);
-router.post('/share', shareItem);
-router.post('/restore', restoreItem);
-router.post('/rename', renameItem);
-router.post('/delete-permanent', deletePermanent);
-router.post('/revoke-share', revokeShare);
+router.use(protect);
+router.get('/', handle(drive.content));
+router.post('/folders', handle(drive.createFolder));
+router.post('/uploads', handle(drive.startUpload));
+router.post('/uploads/finish', handle(drive.finishUpload));
+router.get('/files/:id/url', handle(drive.fileUrl));
+router.post('/rename', handle(drive.rename));
+router.post('/move', handle(drive.move));
+router.post('/trash', handle(drive.trash));
+router.post('/restore', handle(drive.restore));
+router.post('/destroy', handle(drive.destroy));
+router.post('/share', handle(drive.share));
+router.post('/unshare', handle(drive.unshare));
 
 export default router;

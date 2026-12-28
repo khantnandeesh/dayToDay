@@ -1,38 +1,33 @@
 import express from 'express';
-import {
-  register,
-  getRegistrationStatus,
-  login,
-  verify2FA,
-  resend2FA,
-  getMe,
-  logout,
-  getDevices,
-  logoutDevice,
-  logoutAllDevices,
-  toggle2FA,
-  getEmailStatus,
-  sendTestVerificationEmail,
-} from '../controllers/authController.js';
+import * as auth from '../controllers/authController.js';
+import { handle } from '../lib/http.js';
+import { ipLimit } from '../lib/limiter.js';
 import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
+const strict = ipLimit(60, 5);
 
-// Public routes
-router.get('/registration-status', getRegistrationStatus);
-router.post('/register', register);
-router.post('/login', login);
-router.post('/verify-2fa', verify2FA);
-router.post('/resend-2fa', resend2FA);
-router.get('/email-status', getEmailStatus);
-router.post('/test-email', sendTestVerificationEmail);
+router.get('/config', handle(auth.getConfig));
+router.post('/register', ipLimit(20, 60), handle(auth.register));
+router.post('/login', strict, handle(auth.login));
+router.post('/verify', strict, handle(auth.verifyLogin));
+router.post('/resend', strict, handle(auth.resendCode));
+router.post('/forgot', strict, handle(auth.forgotPassword));
+router.post('/reset', strict, handle(auth.resetPassword));
 
-// Protected routes
-router.get('/me', protect, getMe);
-router.post('/logout', protect, logout);
-router.put('/2fa', protect, toggle2FA);
-router.get('/devices', protect, getDevices);
-router.delete('/devices/:sessionId', protect, logoutDevice);
-router.post('/logout-all', protect, logoutAllDevices);
+router.use(protect);
+router.get('/me', handle(auth.me));
+router.patch('/me', handle(auth.updateMe));
+router.post('/logout', handle(auth.logout));
+router.post('/password', handle(auth.changePassword));
+router.get('/sessions', handle(auth.listSessions));
+router.delete('/sessions/:id', handle(auth.revokeSession));
+router.post('/sessions/revoke-others', handle(auth.revokeOtherSessions));
+router.get('/activity', handle(auth.activity));
+router.post('/totp/setup', handle(auth.setupTotp));
+router.post('/totp/enable', handle(auth.enableTotp));
+router.post('/totp/disable', handle(auth.disableTotp));
+router.post('/totp/recovery', handle(auth.regenerateRecoveryCodes));
+router.post('/email-codes', handle(auth.setEmailCodes));
 
 export default router;

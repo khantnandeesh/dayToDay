@@ -1,110 +1,77 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
-import { VaultProvider } from './context/VaultContext';
-import ProtectedRoute from './components/ProtectedRoute';
-import PublicRoute from './components/PublicRoute';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Verify2FA from './pages/Verify2FA';
-import Dashboard from './pages/Dashboard';
-import Profile from './pages/Profile';
-import PasswordManager from './pages/PasswordManager';
-import SecurityExplained from './pages/SecurityExplained';
-import SecureDrive from './pages/SecureDrive';
-import Code from './pages/Code';
-import PublicShare from './pages/PublicShare';
-import VaultAccessPage from './pages/VaultAccessPage';
-import PdfEditorPage from './pages/PdfEditorPage';
-import AdminApp from './admin/AdminApp';
+import { Suspense, lazy } from 'react';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AppShell } from '@/components/app-shell';
+import { Spinner } from '@/components/ui/spinner';
+import { useAuth } from '@/context/auth';
+import { VaultProvider } from '@/context/vault';
+import Home from '@/pages/home';
+import { ForgotPassword, Login, Register, ResetPassword } from '@/pages/auth';
 
-function App() {
-  return (
-    <AuthProvider>
-      <VaultProvider>
-        <Router>
-          <Routes>
-            {/* Admin Panel Routes */}
-            <Route path="/admin/*" element={<AdminApp />} />
+const Vault = lazy(() => import('@/pages/vault'));
+const Drive = lazy(() => import('@/pages/drive'));
+const Code = lazy(() => import('@/pages/code'));
+const Settings = lazy(() => import('@/pages/settings'));
+const Admin = lazy(() => import('@/pages/admin'));
+const Connect = lazy(() => import('@/pages/connect'));
+const SharedFile = lazy(() => import('@/pages/shared-file'));
+const VaultLink = lazy(() => import('@/pages/vault-link'));
 
-            <Route path="/" element={<Navigate to="/login" replace />} />
-            <Route
-              path="/login"
-              element={
-                <PublicRoute>
-                  <Login />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/register"
-              element={
-                <PublicRoute>
-                  <Register />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/verify-2fa"
-              element={
-                <PublicRoute>
-                  <Verify2FA />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/passwords"
-              element={
-                <ProtectedRoute>
-                  <PasswordManager />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/drive"
-              element={
-                <ProtectedRoute>
-                  <SecureDrive />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/code"
-              element={
-                <ProtectedRoute>
-                  <Code />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/pdf-editor"
-              element={<PdfEditorPage />}
-            />
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <Profile />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="/security" element={<SecurityExplained />} />
-            <Route path="/share/:token" element={<PublicShare />} />
-            <Route path="/vault/access/:token" element={<VaultAccessPage />} />
-            <Route path="/vault-access/:token" element={<VaultAccessPage />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
-        </Router>
-      </VaultProvider>
-    </AuthProvider>
-  );
+const Loading = () => (
+  <div className="grid min-h-svh place-items-center">
+    <Spinner className="size-5" />
+  </div>
+);
+
+function SignedIn({ admin }) {
+  const { user } = useAuth();
+  const { pathname, search } = useLocation();
+  if (user === undefined) return <Loading />;
+  if (!user) return <Navigate to="/login" replace state={{ from: pathname + search }} />;
+  if (admin && user.role !== 'admin') return <Navigate to="/" replace />;
+  return <Outlet />;
 }
 
-export default App;
+function SignedOut() {
+  const { user } = useAuth();
+  const { state } = useLocation();
+  if (user === undefined) return <Loading />;
+  return user ? <Navigate to={state?.from || '/'} replace /> : <Outlet />;
+}
+
+export default function App() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Routes>
+        <Route path="/share/:token" element={<SharedFile />} />
+        <Route path="/vault/access/:token" element={<VaultLink />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+
+        <Route element={<SignedOut />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+        </Route>
+
+        <Route element={<SignedIn />}>
+          <Route path="/connect" element={<Connect />} />
+          <Route element={<VaultProvider><AppShell /></VaultProvider>}>
+            <Route index element={<Home />} />
+            <Route path="/vault" element={<Vault />} />
+            <Route path="/drive" element={<Drive />} />
+            <Route path="/code" element={<Code />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route element={<SignedIn admin />}>
+              <Route path="/admin" element={<Admin />} />
+            </Route>
+          </Route>
+        </Route>
+
+        {/* Addresses from the previous version */}
+        <Route path="/passwords" element={<Navigate to="/vault" replace />} />
+        <Route path="/profile" element={<Navigate to="/settings" replace />} />
+        <Route path="/security" element={<Navigate to="/settings" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

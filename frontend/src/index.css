@@ -1,238 +1,119 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn/ui neutral theme */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.95 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.175 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, Menlo, Consolas, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
 
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-@layer components {
-  .btn {
-    @apply px-4 py-2 rounded-lg font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-  
-  .btn-primary {
-    @apply bg-slate-900 text-white hover:bg-slate-800 focus:ring-slate-900 active:scale-[0.98];
-  }
-  
-  .btn-secondary {
-    @apply bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 focus:ring-slate-500;
-  }
-  
-  .btn-danger {
-    @apply bg-red-600 text-white hover:bg-red-700 focus:ring-red-600;
-  }
-  
-  .card {
-    @apply bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden;
-  }
-  
-  .input {
-    @apply w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900 focus:border-transparent outline-none transition-all;
-  }
-  
-  .label {
-    @apply block text-sm font-medium text-slate-700 mb-1;
-  }
-
-  /* Utility to hide scrollbar but keep functionality */
-  .scrollbar-hide::-webkit-scrollbar {
-      display: none;
-  }
-  .scrollbar-hide {
-      -ms-overflow-style: none;  /* IE and Edge */
-      scrollbar-width: none;  /* Firefox */
-  }
-}
-
-/* Custom Animations */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-fade-in, .animate-fadeIn {
-  animation: fadeIn 0.5s ease-out forwards;
-}
-
-/* Slide Down for Search Bar */
-@keyframes slideDown {
-    from { opacity: 0; transform: translateY(-10px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-slide-down {
-    animation: slideDown 0.3s ease-out forwards;
-}
-
-/* Custom Scrollbar */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: #2a2a2a; 
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #4b5563; 
-  border-radius: 4px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #6b7280; 
-}
-
-/* Monaco Editor IntelliSense, Suggestion, and Parameter Hints Styling (Dark Mode) */
-.monaco-editor .suggest-widget {
-  min-width: 460px !important;
-  max-width: 90vw !important;
-  width: auto !important;
-  min-height: 240px !important;
-  max-height: 480px !important;
-  border-radius: 6px !important;
-  border: 1px solid #262626 !important;
-  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.7), 0 4px 12px -2px rgba(0, 0, 0, 0.5) !important;
-  z-index: 99999 !important;
-  background-color: #121212 !important;
-  color: #e5e5e5 !important;
-}
-
-.monaco-editor .suggest-widget .monaco-list {
-  min-width: 320px !important;
-  width: auto !important;
-  min-height: 200px !important;
-  max-height: 420px !important;
-  background-color: #121212 !important;
-}
-
-.monaco-editor .suggest-widget .monaco-list-rows {
-  min-width: 100% !important;
-  width: auto !important;
-}
-
-.monaco-editor .suggest-widget .monaco-list-row {
-  height: 28px !important;
-  line-height: 28px !important;
-  font-size: 13px !important;
-  display: flex !important;
-  align-items: center !important;
-  padding: 0 10px !important;
-  color: #d4d4d4 !important;
-}
-
-.monaco-editor .suggest-widget .monaco-list-row.focused {
-  background-color: #262626 !important;
-  color: #ffffff !important;
-}
-
-.monaco-editor .suggest-widget .details {
-  border-left: 1px solid #262626 !important;
-  background-color: #0a0a0a !important;
-  color: #d4d4d4 !important;
-  min-width: 360px !important;
-  max-width: 700px !important;
-  width: auto !important;
-  padding: 12px 16px !important;
-  font-size: 13px !important;
-  line-height: 1.5 !important;
-}
-
-/* Hover Widget & Parameter Hints - Unrestricted max-width & rich readable styling */
-.monaco-editor .monaco-hover,
-.monaco-editor .parameter-hints-widget {
-  border-radius: 6px !important;
-  border: 1px solid #262626 !important;
-  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.7), 0 4px 12px -2px rgba(0, 0, 0, 0.5) !important;
-  z-index: 99999 !important;
-  background-color: #121212 !important;
-  color: #e5e5e5 !important;
-}
-
-.monaco-editor .monaco-hover {
-  min-width: 380px !important;
-  max-width: 850px !important;
-  width: auto !important;
-  max-height: 500px !important;
-  overflow: auto !important;
-}
-
-.monaco-editor .monaco-hover .monaco-hover-content {
-  padding: 12px 16px !important;
-  font-size: 13px !important;
-  line-height: 1.6 !important;
-  color: #e5e5e5 !important;
-  max-width: 100% !important;
-}
-
-.monaco-editor .monaco-hover .monaco-hover-content code,
-.monaco-editor .monaco-hover .monaco-hover-content pre {
-  font-family: 'JetBrains Mono', monospace !important;
-  background-color: #0a0a0a !important;
-  border-radius: 4px !important;
-  color: #60a5fa !important;
-}
-
-.monaco-editor .monaco-hover .monaco-hover-content pre {
-  padding: 8px 10px !important;
-  margin: 6px 0 !important;
-  border: 1px solid #262626 !important;
-  overflow-x: auto !important;
-}
-
-.monaco-editor .parameter-hints-widget {
-  min-width: 360px !important;
-  max-width: 780px !important;
-  width: auto !important;
-  max-height: 320px !important;
-  overflow: auto !important;
-  padding: 10px 14px !important;
-  font-size: 13px !important;
-  line-height: 1.5 !important;
-}
-
-.monaco-editor .parameter-hints-widget .signature {
-  font-family: 'JetBrains Mono', monospace !important;
-  color: #60a5fa !important;
-  font-weight: 500 !important;
-}
-
-/* Monaco Scrollbars */
-.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
-  background: #333333 !important;
-  border-radius: 3px !important;
-}
-
-.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
-.monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
-  background: #525252 !important;
-}
-
-/* Monaco Execution Error Line Highlighting */
-.monaco-editor .error-line-highlight {
-  background: rgba(239, 68, 68, 0.18) !important;
-  border-bottom: 2px wavy #ef4444 !important;
-}
-
-.monaco-editor .error-line-flash {
-  animation: errorLineFlash 2.5s ease-out forwards;
-}
-
-@keyframes errorLineFlash {
-  0% {
-    background: rgba(239, 68, 68, 0.45) !important;
-  }
-  50% {
-    background: rgba(239, 68, 68, 0.28) !important;
-  }
-  100% {
-    background: rgba(239, 68, 68, 0.16) !important;
-  }
-}
-
-.monaco-editor .error-glyph-margin {
-  background: #ef4444 !important;
-  border-radius: 50% !important;
-  width: 8px !important;
-  height: 8px !important;
-  margin-left: 5px !important;
-  margin-top: 5px !important;
+/* The failing line in the code editor */
+.error-line {
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
 }

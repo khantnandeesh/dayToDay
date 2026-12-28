@@ -1,57 +1,25 @@
 import express from 'express';
-import {
-  getVaultStatus,
-  initializeVault,
-  getVaultData,
-  syncItem,
-  deleteItem,
-  createTemplate,
-  authorizeMcpVaultSession,
-  createMcpOneTimeTokenController,
-  getMcpVaultSessionStatus,
-  revokeMcpVaultSessionController,
-  authorizeAIVaultSession,
-  completeAIVaultSessionAuthorization,
-  getAIVaultSessionStatus,
-  revokeAIVaultSession,
-  createVaultAccessLink,
-  accessVaultViaLink,
-  resendVaultAccessCode,
-  verifyVaultAccessCode,
-  revokeVaultAccessLink,
-  getVaultAuditLog,
-} from '../controllers/vaultController.js';
+import * as vault from '../controllers/vaultController.js';
+import { handle } from '../lib/http.js';
+import { ipLimit } from '../lib/limiter.js';
 import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
+const strict = ipLimit(30, 5);
 
-router.get('/status', protect, getVaultStatus);
-router.post('/init', protect, initializeVault);
-router.get('/sync', protect, getVaultData);
-router.post('/items', protect, syncItem);
-router.delete('/items/:id', protect, deleteItem);
-router.post('/templates', protect, createTemplate);
+router.get('/links/:token', strict, handle(vault.getLink));
+router.post('/links/:token/send', strict, handle(vault.sendLink));
+router.post('/links/:token/verify', strict, handle(vault.verifyLink));
 
-// Secure MCP AI Vault Session & Token routes (legacy)
-router.post('/mcp/authorize', protect, authorizeMcpVaultSession);
-router.post('/mcp/token', protect, createMcpOneTimeTokenController);
-router.get('/mcp/session', protect, getMcpVaultSessionStatus);
-router.post('/mcp/revoke', protect, revokeMcpVaultSessionController);
-
-// Capability-based AI Vault Session routes
-router.post('/ai-session/authorize', protect, authorizeAIVaultSession);
-router.post('/ai-session/complete', protect, completeAIVaultSessionAuthorization);
-router.get('/ai-session/status', protect, getAIVaultSessionStatus);
-router.post('/ai-session/revoke/:id', protect, revokeAIVaultSession);
-
-// Secure access link routes
-router.post('/access-link/create', protect, createVaultAccessLink);
-router.get('/access-link/:token', accessVaultViaLink); // Public - triggers code & returns masked email
-router.post('/access-link/:token/resend', resendVaultAccessCode); // Public - resends code
-router.post('/access-link/:token/verify', verifyVaultAccessCode); // Public - verifies code & reveals secret
-router.post('/access-link/revoke/:id', protect, revokeVaultAccessLink);
-
-// Audit log
-router.get('/audit-log', protect, getVaultAuditLog);
+router.use(protect);
+router.get('/', handle(vault.getVault));
+router.post('/init', handle(vault.initVault));
+router.post('/items', handle(vault.saveItem));
+router.delete('/items/:id', handle(vault.deleteItem));
+router.post('/templates', handle(vault.createTemplate));
+router.get('/ai', handle(vault.aiStatus));
+router.post('/ai/key', handle(vault.aiKey));
+router.post('/ai/open', handle(vault.aiOpen));
+router.post('/ai/close', handle(vault.aiClose));
 
 export default router;

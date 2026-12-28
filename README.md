@@ -1,264 +1,53 @@
-# Authentication System with 2FA
+# DayToDay
 
-A comprehensive authentication system built with Node.js, Express, React, and MongoDB featuring two-factor authentication, device tracking, and session management.
+A private workspace: an encrypted vault, file storage, a Python editor, and an MCP server that lets AI apps use them with your permission.
 
-## Features
+## Run it
 
-✨ **Core Features:**
-- 🔐 Two-Factor Authentication (2FA) via Email
-- 📱 Device Tracking & Management
-- ⏰ Customizable Session Duration (1 hour to 30 days)
-- 🔒 Secure Password Hashing with bcrypt
-- 🎫 JWT-based Authentication
-- 📧 Beautiful Email Templates
-- 💻 Active Session Management
-- 🚪 Logout from Specific Devices
-- 🌐 Modern, Responsive UI
+Needs Node.js 20.19 or newer.
 
-## Tech Stack
-
-**Backend:**
-- Node.js & Express
-- MongoDB with Mongoose
-- JWT for authentication
-- Nodemailer for emails
-- bcryptjs for password hashing
-- UA Parser for device detection
-
-**Frontend:**
-- React 19
-- React Router for navigation
-- Axios for API calls
-- TailwindCSS for styling
-- Vite for build tooling
-
-## Project Structure
-
-```
-CompleteDayToDay/
-├── backend/
-│   ├── config/
-│   │   ├── db.js              # MongoDB connection
-│   │   └── email.js           # Email service
-│   ├── controllers/
-│   │   └── authController.js  # Authentication logic
-│   ├── middleware/
-│   │   └── auth.js            # JWT verification
-│   ├── models/
-│   │   ├── User.js            # User model
-│   │   └── Session.js         # Session model
-│   ├── routes/
-│   │   └── authRoutes.js      # API routes
-│   ├── utils/
-│   │   └── deviceParser.js    # Device info parser
-│   ├── .env                   # Environment variables
-│   ├── index.js               # Server entry point
-│   └── package.json
-│
-└── frontend/
-    ├── src/
-    │   ├── components/
-    │   │   └── ProtectedRoute.jsx
-    │   ├── config/
-    │   │   └── api.js         # Axios configuration
-    │   ├── context/
-    │   │   └── AuthContext.jsx
-    │   ├── pages/
-    │   │   ├── Login.jsx
-    │   │   ├── Register.jsx
-    │   │   ├── Verify2FA.jsx
-    │   │   └── Dashboard.jsx
-    │   ├── App.jsx
-    │   ├── main.jsx
-    │   └── index.css
-    ├── .env
-    ├── vite.config.js
-    └── package.json
-```
-
-## Setup Instructions
-
-### Prerequisites
-- Node.js (v14 or higher)
-- MongoDB Atlas account or local MongoDB
-- Gmail account for sending emails
-
-### Backend Setup
-
-1. Navigate to backend directory:
-   ```bash
-   cd backend
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Environment variables are already configured in `.env`:
-   - MongoDB URI
-   - Email credentials
-   - JWT secret
-   - Port configurations
-
-4. Start the backend server:
-   ```bash
-   npm run dev
-   ```
-   
-   Server will run on: http://localhost:3000
-
-### Frontend Setup
-
-1. Navigate to frontend directory:
-   ```bash
-   cd frontend
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Start the development server:
-   ```bash
-   npm run dev
-   ```
-   
-   Frontend will run on: http://localhost:5173
-
-## API Endpoints
-
-### Public Routes
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login (sends 2FA code)
-- `POST /api/auth/verify-2fa` - Verify 2FA code and complete login
-- `POST /api/auth/resend-2fa` - Resend 2FA code
-
-### Protected Routes
-- `GET /api/auth/me` - Get current user
-- `POST /api/auth/logout` - Logout current session
-- `GET /api/auth/devices` - Get all active sessions
-- `DELETE /api/auth/devices/:sessionId` - Logout specific device
-- `POST /api/auth/logout-all` - Logout all other devices
-
-## Usage Flow
-
-1. **Registration:**
-   - User registers with name, email, and password
-   - Receives welcome email
-   - Redirected to login
-
-2. **Login:**
-   - User enters email and password
-   - 6-digit verification code sent to email
-   - User enters code and selects session duration
-   - Successfully logged in
-
-3. **Dashboard:**
-   - View active sessions/devices
-   - See device details (browser, OS, IP, last active)
-   - Logout from specific devices
-   - Logout from all other devices
-   - View session expiration time
-
-## Security Features
-
-- ✅ Password hashing with bcrypt
-- ✅ JWT token authentication
-- ✅ Two-factor authentication via email
-- ✅ Session expiration management
-- ✅ Device tracking and management
-- ✅ Secure HTTP-only cookies
-- ✅ CORS protection
-- ✅ Input validation
-
-## Environment Variables
-
-### Backend (.env)
-```env
-PORT=3000
-BACKEND_URL=http://localhost:3000
-FRONTEND_URL=http://localhost:5173
-MONGODB_URI=your_mongodb_uri
-JWT_SECRET=your_jwt_secret
-EMAIL_USER=your_email
-EMAIL_PASS=your_app_password
-```
-
-### Frontend (.env)
-```env
-VITE_BACKEND_URL=http://localhost:3000
-VITE_FRONTEND_URL=http://localhost:5173
-```
-
-## Session Duration Options
-
-- 1 hour
-- 6 hours
-- 12 hours
-- 24 hours (Recommended)
-- 3 days
-- 1 week
-- 30 days
-
-## Development
-
-### Backend Development
 ```bash
-cd backend
-npm run dev  # Uses nodemon for auto-restart
+npm install
 ```
 
-### Frontend Development
 ```bash
-cd frontend
 npm run dev
 ```
 
-## Production Build
+Open http://localhost:3000. With no settings it uses a temporary database, and prints sign-in codes in the terminal. Sign in with `admin@example.com` / `local-dev-password`. That account exists only in this mode.
 
-### Frontend
-```bash
-cd frontend
-npm run build
-npm run preview
-```
+For real use, copy `.env.example` to `backend/.env` and fill it in.
 
-## Troubleshooting
+## Layout
 
-1. **Email not sending:**
-   - Verify Gmail app password is correct
-   - Enable "Less secure app access" or use App Password
-   - Check email credentials in `.env`
+| Path | What it is |
+| --- | --- |
+| `frontend/` | React, Vite, Tailwind and [shadcn/ui](https://ui.shadcn.com). Hosted on Vercel, which forwards `/api`, `/mcp`, `/oauth` and `/.well-known` to the backend. |
+| `backend/` | Express and MongoDB. Hosted on Heroku. |
+| `backend/mcp/` | MCP server and its OAuth sign-in |
+| `backend/scripts/account.js` | Account recovery from the server's terminal |
 
-2. **MongoDB connection error:**
-   - Verify MongoDB URI is correct
-   - Check network access in MongoDB Atlas
-   - Ensure IP is whitelisted
+## Connect an AI app
 
-3. **CORS errors:**
-   - Verify FRONTEND_URL in backend `.env`
-   - Check BACKEND_URL in frontend `.env`
+Add `https://<your site>/mcp` as a custom connector or remote MCP server. The app sends you to DayToDay to sign in and choose what it may do. Disconnect it at any time under Settings.
 
-## License
+Vault tools also need you to open the vault for AI apps, for 15 minutes to 2 hours.
 
-MIT
+## Security
 
+- **Vault:** encrypted in the browser with AES-256-GCM. The key comes from the master password through PBKDF2-SHA-256 (600,000 rounds) and cannot be reset or recovered.
+- **AI access to the vault:** the one case where the server gets the vault key. It is sealed for the trip with ML-KEM-768, kept in memory only, and dropped when the time is up.
+- **Sign-in:** bcrypt passwords and a second step by email or authenticator app, with recovery codes. Admins always need the second step.
+- **Sessions and app tokens:** random values, stored only as SHA-256 hashes, and revocable at once.
+- **Drive:** files are encrypted by the storage provider, not end to end. Put secrets in the vault.
+- **Python:** in production, scripts run on outside services. Do not put secrets in them.
 
+## Commands
 
-
-
-
-## MCP Custom Connected Apps
-
-The backend exposes a StreamableHTTP MCP endpoint at /mcp and supports OAuth 2.0 Dynamic Client Registration at /oauth/register. Registered OAuth clients are stored in MongoDB.
-
-Set these backend environment variables in production:
-
-    MCP_PUBLIC_URL=https://your-backend-domain.example
-    MCP_ALLOWED_REDIRECT_URIS=https://your-registered-client.example/callback
-
-MCP_PUBLIC_URL must be the public HTTPS origin without a trailing slash. Gemini should be given the full MCP URL, for example https://your-backend-domain.example/mcp. Gemini can discover OAuth automatically from /.well-known/oauth-authorization-server; if automatic registration is unavailable, enter the OAuth authorization and token URLs manually.
-
-The MCP tools are user-scoped. Gemini completes the DayToDay login at /oauth/authorize, exchanges the authorization code at /oauth/token, and calls /mcp with the resulting Bearer token.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start both parts |
+| `npm run lint` | Check the frontend code |
+| `npm run build` | Build the frontend |
+| `npm run test:mcp` | Test the backend and every MCP tool against a temporary server |
+| `npm run account` | List accounts. Add an email to get a one-time password reset link, plus `--admin`, `--email <new>` or `--reset-2fa`. On Heroku: `heroku run npm run account -- <email>` |

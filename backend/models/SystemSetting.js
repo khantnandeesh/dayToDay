@@ -2,54 +2,20 @@ import mongoose from 'mongoose';
 
 const systemSettingSchema = new mongoose.Schema(
   {
-    key: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-      index: true,
-    },
-    value: {
-      type: mongoose.Schema.Types.Mixed,
-      required: true,
-    },
-    description: {
-      type: String,
-      default: '',
-    },
-    updatedBy: {
-      type: String,
-      default: 'system',
-    },
+    key: { type: String, required: true, unique: true },
+    value: { type: mongoose.Schema.Types.Mixed, required: true },
+    updatedBy: String,
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-// Helper function to safely read setting with fallback
-systemSettingSchema.statics.getSetting = async function (key, defaultValue = null) {
-  try {
-    const doc = await this.findOne({ key });
-    if (!doc || doc.value === undefined || doc.value === null) {
-      return defaultValue;
-    }
-    return doc.value;
-  } catch (err) {
-    console.error(`Error reading system setting "${key}":`, err.message);
-    return defaultValue;
-  }
+systemSettingSchema.statics.get = async function (key, fallback) {
+  const setting = await this.findOne({ key }).lean();
+  return setting?.value ?? fallback;
 };
 
-// Helper function to upsert setting
-systemSettingSchema.statics.setSetting = async function (key, value, updatedBy = 'system', description = '') {
-  return await this.findOneAndUpdate(
-    { key },
-    { value, updatedBy, description },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+systemSettingSchema.statics.set = function (key, value, updatedBy) {
+  return this.updateOne({ key }, { value, updatedBy }, { upsert: true });
 };
 
-const SystemSetting = mongoose.model('SystemSetting', systemSettingSchema);
-
-export default SystemSetting;
+export default mongoose.model('SystemSetting', systemSettingSchema);
