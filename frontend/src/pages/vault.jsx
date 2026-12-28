@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Bot, ExternalLink, Eye, EyeOff, KeyRound, Lock, Plus, RefreshCw, Search, Star, Trash2, X } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { ExternalLink, Eye, EyeOff, KeyRound, Lock, Plus, RefreshCw, Search, Star, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { CopyButton } from '@/components/copy-button';
 import { EmptyState, LoadError, LoadingRows, Page } from '@/components/page';
@@ -8,30 +7,23 @@ import { PasswordInput, PasswordStrength } from '@/components/password-input';
 import { SubmitButton } from '@/components/submit-button';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useDialogs } from '@/context/dialogs';
-import { openForAi, useVault } from '@/context/vault';
+import { useVault } from '@/context/vault';
 import { useResource } from '@/hooks/use-resource';
-import { api } from '@/lib/api';
-import { ago, time } from '@/lib/format';
+import { ago } from '@/lib/format';
 import { generatePassword } from '@/lib/vault-crypto';
 import { isSecret, typeOf } from '@/lib/vault-types';
 
 export default function Vault() {
   const vault = useVault();
   const { data, error, loading, reload } = useResource('/vault');
-  // /vault?ai=1 is the link the MCP server hands out when an app finds the vault locked.
-  const [params, setParams] = useSearchParams();
-  const aiOpen = params.has('ai');
-  const setAiOpen = (open) => setParams(open ? { ai: '1' } : {}, { replace: true });
-  const ready = vault.unlocked || data?.initialized;
 
   let body;
   if (vault.unlocked) body = <Items />;
@@ -43,17 +35,9 @@ export default function Vault() {
     <Page
       title="Vault"
       description="Encrypted in your browser. Only you can open it."
-      actions={
-        <>
-          {ready && <Button variant="outline" onClick={() => setAiOpen(true)}><Bot /> AI access</Button>}
-          {vault.unlocked && <Button variant="outline" onClick={vault.lock}><Lock /> Lock</Button>}
-        </>
-      }
+      actions={vault.unlocked && <Button variant="outline" onClick={vault.lock}><Lock /> Lock</Button>}
     >
       {body}
-      <Dialog open={Boolean(aiOpen && ready)} onOpenChange={setAiOpen}>
-        <AiAccess close={() => setAiOpen(false)} />
-      </Dialog>
     </Page>
   );
 }
@@ -405,110 +389,6 @@ function Editor({ item, close }) {
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>Cancel</Button>
           <SubmitButton busy={busy}>Save</SubmitButton>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  );
-}
-
-// --- AI access ---
-
-const PERMISSIONS = [
-  { id: 'read', label: 'Read secrets', description: 'The app sees passwords. They become part of its conversation.' },
-  { id: 'write', label: 'Add and change items' },
-  { id: 'delete', label: 'Delete items' },
-];
-
-function AiAccess({ close }) {
-  const { data, reload } = useResource('/vault/ai');
-  const [password, setPassword] = useState('');
-  const [minutes, setMinutes] = useState('15');
-  const [permissions, setPermissions] = useState({ read: false, write: false, delete: false });
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const expiresAt = data?.expiresAt;
-
-  useEffect(() => {
-    if (!expiresAt) return undefined;
-    const timer = setTimeout(reload, Math.max(0, expiresAt - Date.now()) + 500);
-    return () => clearTimeout(timer);
-  }, [expiresAt, reload]);
-
-  const open = async (event) => {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      if (!(await openForAi(password, Number(minutes), permissions))) throw new Error('That is not the master password.');
-      toast.success(`Open to your AI apps for ${minutes} minutes`);
-      setPassword('');
-      close();
-      await reload();
-    } catch (problem) {
-      setError(problem.message);
-    }
-    setBusy(false);
-  };
-  const end = async () => {
-    try {
-      await api.post('/vault/ai/close');
-      await reload();
-    } catch (problem) {
-      setError(problem.message);
-    }
-  };
-
-  if (data?.active) {
-    const allowed = PERMISSIONS.filter((entry) => data.permissions[entry.id]).map((entry) => entry.label.toLowerCase());
-    return (
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>AI apps can use the vault</DialogTitle>
-          <DialogDescription>Until {time(data.expiresAt)}. They can see titles{allowed.length ? `, ${allowed.join(', ')}` : ''}, and make one-time links for you.</DialogDescription>
-        </DialogHeader>
-        {error && <FieldError>{error}</FieldError>}
-        <DialogFooter><Button variant="destructive" onClick={end}>End access now</Button></DialogFooter>
-      </DialogContent>
-    );
-  }
-
-  return (
-    <DialogContent className="sm:max-w-md">
-      <form onSubmit={open} className="grid gap-6">
-        <DialogHeader>
-          <DialogTitle>Let AI apps use the vault</DialogTitle>
-          <DialogDescription>Applies to connected apps you gave vault permission. They can see item titles and make one-time links that only you can open. The server holds your vault key in memory until the time is up.</DialogDescription>
-        </DialogHeader>
-        <FieldGroup>
-          {PERMISSIONS.map((entry) => (
-            <Field key={entry.id} orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor={`ai-${entry.id}`}>{entry.label}</FieldLabel>
-                {entry.description && <FieldDescription>{entry.description}</FieldDescription>}
-              </FieldContent>
-              <Switch id={`ai-${entry.id}`} checked={permissions[entry.id]} onCheckedChange={(on) => setPermissions({ ...permissions, [entry.id]: on })} />
-            </Field>
-          ))}
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="minutes" className="flex-1">For how long</FieldLabel>
-            <Select value={minutes} onValueChange={setMinutes}>
-              <SelectTrigger id="minutes" className="w-32"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="15">15 minutes</SelectItem>
-                <SelectItem value="60">1 hour</SelectItem>
-                <SelectItem value="120">2 hours</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field data-invalid={Boolean(error)}>
-            <FieldLabel htmlFor="ai-password">Master password</FieldLabel>
-            <PasswordInput id="ai-password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
-            {error && <FieldError>{error}</FieldError>}
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={close}>Cancel</Button>
-          <SubmitButton busy={busy} disabled={!password}>Open vault</SubmitButton>
         </DialogFooter>
       </form>
     </DialogContent>

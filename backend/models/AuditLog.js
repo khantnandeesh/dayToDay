@@ -9,6 +9,7 @@ const auditLogSchema = new mongoose.Schema({
   ip: String,
   device: String,
   message: String,
+  app: String, // the AI app that did this, if one did
 });
 
 export default mongoose.model('AuditLog', auditLogSchema);

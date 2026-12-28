@@ -1,6 +1,6 @@
 # DayToDay
 
-A private workspace: an encrypted vault, file storage, a Python editor, and an MCP server that lets AI apps use them with your permission.
+A private workspace: an encrypted vault, file storage, and an MCP server that lets AI apps use them with your permission.
 
 ## Run it
 
@@ -29,9 +29,9 @@ For real use, copy `.env.example` to `backend/.env` and fill it in.
 
 ## Connect an AI app
 
-Add `https://<your site>/mcp` as a custom connector or remote MCP server. The app sends you to DayToDay to sign in and choose what it may do. Disconnect it at any time under Settings.
+Everything is on the **AI apps** page: the address to add in Claude, ChatGPT, Cursor or any other MCP app, what each app may do, vault access, and what the apps did recently. The app sends you to DayToDay to sign in and approve it.
 
-Vault tools also need you to open the vault for AI apps, for 15 minutes to 2 hours.
+Vault tools also need you to open the vault for AI apps, for 15 minutes to 8 hours.
 
 ## Security
 
@@ -40,7 +40,6 @@ Vault tools also need you to open the vault for AI apps, for 15 minutes to 2 hou
 - **Sign-in:** bcrypt passwords and a second step by email or authenticator app, with recovery codes. Admins always need the second step.
 - **Sessions and app tokens:** random values, stored only as SHA-256 hashes, and revocable at once.
 - **Drive:** files are encrypted by the storage provider, not end to end. Put secrets in the vault.
-- **Python:** in production, scripts run on outside services. Do not put secrets in them.
 
 ## Commands
 

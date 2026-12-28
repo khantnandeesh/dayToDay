@@ -1,6 +1,6 @@
 {
   "name": "DayToDay",
-  "description": "A private workspace: encrypted vault, file storage, a Python editor and an MCP server for AI apps.",
+  "description": "A private workspace: encrypted vault, file storage and an MCP server for AI apps.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

@@ -11,12 +11,11 @@ import { HttpError, objectId } from '../lib/http.js';
 import { safeFetch } from '../lib/safeFetch.js';
 import { audit } from '../services/audit.js';
 import * as drive from '../services/drive.js';
-import { LIMITS, runPython } from '../services/execution/codeExecutionService.js';
 import { downloadUrl, getObject } from '../services/storage.js';
 import { createLink, decryptItem, deleteVaultItem, encryptItem } from '../services/vault.js';
 import { getOpenVault } from '../services/vaultAccess.js';
 
-const INSTRUCTIONS = `DayToDay is the user's private workspace: a file Drive, an encrypted password vault, a Python runner and account security.
+const INSTRUCTIONS = `DayToDay is the user's private workspace: a file Drive, an encrypted password vault and account security.
 
 - Look things up by name with drive_search or vault_list, then use the returned ids.
 - The vault is locked until the user opens it on the website. If a vault tool says it is locked, give the user the link it returns and wait. Never ask for the master password.
@@ -52,7 +51,7 @@ export function createServer({ user, grant, req }) {
     { name: 'daytoday', title: 'DayToDay', version: '2.0.0', websiteUrl: env.frontendUrl },
     { instructions: INSTRUCTIONS }
   );
-  const log = (event, message, level = 'INFO') => audit(event, { req, user, level, message: `${grant.clientName}: ${message}` });
+  const log = (event, message, level = 'INFO') => audit(event, { req, user, app: grant.clientName, level, message });
 
   const add = (scope, name, title, description, inputSchema, annotations, run) => {
     if (scope && !grant.scopes.includes(scope)) return;
@@ -215,7 +214,7 @@ export function createServer({ user, grant, req }) {
   add('drive.write', 'drive_share', 'Share publicly', 'Create a public link to a file. Anyone with the link can open it.',
     { file_id: id('file'), days: z.number().int().min(1).max(365).optional().describe('Days until the link stops working. Leave out for no limit') }, PUBLIC, async (args) => {
       const result = await drive.share(user._id, args.file_id, args.days);
-      await log('FILE_SHARED', result.url.split('/').at(-1).slice(0, 6));
+      await log('FILE_SHARED', result.name || 'public link');
       return { url: result.url, expires_at: result.expiresAt };
     });
   add('drive.write', 'drive_unshare', 'Stop sharing', 'Turn off the public link of a file.', { file_id: id('file') }, WRITE, async (args) => {
@@ -225,7 +224,7 @@ export function createServer({ user, grant, req }) {
 
   // --- Vault ---
 
-  const approvalUrl = `${env.frontendUrl}/vault?ai=1`;
+  const approvalUrl = `${env.frontendUrl}/ai?open`;
   const vault = (permission) => {
     const entry = getOpenVault(user._id);
     if (!entry) throw new HttpError(423, `The vault is locked. Ask the user to open it for AI apps here, then try again: ${approvalUrl}`);
@@ -325,15 +324,6 @@ export function createServer({ user, grant, req }) {
 
   add('vault', 'generate_password', 'Generate password', 'Generate a strong random password.',
     { length: z.number().int().min(12).max(128).default(20), symbols: z.boolean().default(true) }, READ, async ({ length, symbols }) => ({ password: generatePassword(length, symbols) }));
-
-  // --- Code ---
-
-  add('code', 'run_python', 'Run Python', `Run a Python 3.12 script in an outside sandbox and return its output. Limit ${LIMITS.seconds} seconds, no saved files. Do not put secrets in the code.`,
-    { code: z.string().min(1).max(LIMITS.code), input: z.string().max(LIMITS.input).default('').describe('Standard input') }, { ...PUBLIC, idempotentHint: false },
-    async ({ code, input }) => {
-      const result = await runPython(code, input);
-      return { success: result.success, output: result.output, error: result.error, exit_code: result.exitCode, seconds: result.seconds };
-    });
 
   return server;
 }

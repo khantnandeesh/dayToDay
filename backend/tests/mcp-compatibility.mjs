@@ -129,8 +129,8 @@ try {
   };
   const exchange = (authCode, extra = {}) => form('/oauth/token', { grant_type: 'authorization_code', client_id: client.client_id, code: authCode, redirect_uri: request.redirect_uri, code_verifier: verifier, ...extra });
 
-  assert.equal((await exchange(await connect(['code']), { code_verifier: 'wrong' })).status, 400);
-  const replayed = await connect(['code']);
+  assert.equal((await exchange(await connect(['account']), { code_verifier: 'wrong' })).status, 400);
+  const replayed = await connect(['account']);
   const stolen = await (await exchange(replayed)).json();
   assert.equal((await exchange(replayed)).status, 400);
   const mcp = (token) => fetch(`${BASE}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{}' });
@@ -216,7 +216,7 @@ try {
   const vaultKey = crypto.pbkdf2Sync('master password', salt, 600_000, 32, 'sha256');
   const check = encrypt(JSON.stringify({ status: 'valid' }), vaultKey);
   await api('POST', '/vault/init', { salt: salt.toString('hex'), verifier: check.body, verifierIv: check.iv.toString('hex') }, { status: 201 });
-  assert.match(await call('vault_list', {}, true), /\/vault\?ai=1/);
+  assert.match(await call('vault_list', {}, true), /\/ai\?open/);
   const openVault = async (key, permissions, status) => {
     const offer = await api('POST', '/vault/ai/key');
     const { cipherText, sharedSecret } = ml_kem768.encapsulate(new Uint8Array(Buffer.from(offer.publicKey, 'base64')));
@@ -253,15 +253,16 @@ try {
   step('reveal links need the emailed code and work once');
 
   // --- Code ---
-  const run = await call('run_python', { code: 'import os\nprint(int(input()) * 2, "JWT_SECRET" in os.environ)', input: '21' });
-  assert.equal(run.output.trim(), '42 False');
-  step('python runs without access to server secrets');
 
   assert.deepEqual(tools.map((tool) => tool.name).filter((name) => !used.has(name)), [], 'every tool was called');
 
   // --- Disconnect ---
   const { apps } = await api('GET', '/connect/apps');
   assert.equal(apps.length, 2);
+  const all = apps[0].scopes;
+  assert.deepEqual((await api('PATCH', `/connect/apps/${apps[0].id}`, { scopes: ['account'] })).scopes, ['account']);
+  await api('PATCH', `/connect/apps/${apps[0].id}`, { scopes: all });
+  assert.ok((await api('GET', '/connect/apps')).activity.length);
   for (const app of apps) await api('DELETE', `/connect/apps/${app.id}`);
   assert.equal((await mcp(refreshed.access_token)).status, 401);
   assert.equal((await form('/oauth/token', { grant_type: 'refresh_token', client_id: client.client_id, refresh_token: refreshed.refresh_token })).status, 400);

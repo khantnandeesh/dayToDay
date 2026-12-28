@@ -105,7 +105,7 @@ export async function aiOpen(req, res) {
       cipherText: z.string().max(2000),
       iv: z.string().max(24),
       wrapped: z.string().max(100),
-      minutes: z.number().int().min(5).max(120),
+      minutes: z.number().int().min(5).max(480),
       permissions: z.object({ read: z.boolean(), write: z.boolean(), delete: z.boolean() }),
     }),
     req.body

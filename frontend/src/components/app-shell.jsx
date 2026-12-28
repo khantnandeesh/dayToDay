@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react';
-import { ChevronsUpDown, Code, HardDrive, Home, KeyRound, LogOut, Monitor, Moon, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { Bot, ChevronsUpDown, HardDrive, Home, KeyRound, LogOut, Monitor, Moon, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CommandMenu } from '@/components/command-menu';
@@ -16,7 +16,7 @@ const LINKS = [
   { label: 'Home', to: '/', icon: Home },
   { label: 'Vault', to: '/vault', icon: KeyRound },
   { label: 'Drive', to: '/drive', icon: HardDrive },
-  { label: 'Code', to: '/code', icon: Code },
+  { label: 'AI apps', to: '/ai', icon: Bot },
   { label: 'Settings', to: '/settings', icon: Settings },
 ];
 const ADMIN = { label: 'Admin', to: '/admin', icon: ShieldCheck };

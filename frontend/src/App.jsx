@@ -9,7 +9,7 @@ import { ForgotPassword, Login, Register, ResetPassword } from '@/pages/auth';
 
 const Vault = lazy(() => import('@/pages/vault'));
 const Drive = lazy(() => import('@/pages/drive'));
-const Code = lazy(() => import('@/pages/code'));
+const Ai = lazy(() => import('@/pages/ai'));
 const Settings = lazy(() => import('@/pages/settings'));
 const Admin = lazy(() => import('@/pages/admin'));
 const Connect = lazy(() => import('@/pages/connect'));
@@ -58,7 +58,7 @@ export default function App() {
             <Route index element={<Home />} />
             <Route path="/vault" element={<Vault />} />
             <Route path="/drive" element={<Drive />} />
-            <Route path="/code" element={<Code />} />
+            <Route path="/ai" element={<Ai />} />
             <Route path="/settings" element={<Settings />} />
             <Route element={<SignedIn admin />}>
               <Route path="/admin" element={<Admin />} />

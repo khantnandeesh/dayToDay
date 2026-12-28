@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Bot, Laptop, Smartphone } from 'lucide-react';
+import { Laptop, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { CodeInput } from '@/components/code-input';
 import { CopyButton } from '@/components/copy-button';
-import { EmptyState, LoadError, LoadingRows, Page, Section } from '@/components/page';
+import { LoadError, LoadingRows, Page, Section } from '@/components/page';
 import { PasswordInput, PasswordStrength } from '@/components/password-input';
 import { SubmitButton } from '@/components/submit-button';
 import { Badge } from '@/components/ui/badge';
@@ -26,7 +26,6 @@ export default function Settings() {
         <Section title="Password" description="Changing it signs out your other devices. Your vault has its own master password."><Password /></Section>
         <Section title="Two-step sign-in" description="A second check after your password."><TwoStep /></Section>
         <Section title="Devices" description="Where you are signed in."><Devices /></Section>
-        <Section title="AI apps" description="Connect Claude, Cursor or any other MCP app to your Drive, vault and Python runner."><Apps /></Section>
         <Section title="Recent activity"><Activity /></Section>
       </div>
     </Page>
@@ -226,43 +225,6 @@ function Devices() {
         })}
       </ItemGroup>
       {data.sessions.length > 1 && <Button variant="outline" size="sm" className="w-fit" onClick={() => act(() => api.post('/auth/sessions/revoke-others'), 'Other devices signed out')}>Sign out all others</Button>}
-    </div>
-  );
-}
-
-function Apps() {
-  const { data, error, reload } = useResource('/connect/apps');
-  const { ask } = useDialogs();
-  if (error) return <LoadError error={error} retry={reload} />;
-  if (!data) return <LoadingRows rows={2} />;
-  return (
-    <div className="grid gap-5">
-      <Field>
-        <FieldLabel htmlFor="mcp-url">Server address</FieldLabel>
-        <div className="flex gap-2">
-          <Input id="mcp-url" readOnly value={data.url} className="font-mono text-sm" onFocus={(e) => e.target.select()} />
-          <CopyButton value={data.url} label="Copy address" variant="outline" size="icon" />
-        </div>
-        <p className="text-sm text-muted-foreground">Add it as a custom connector or remote MCP server in the app. You then sign in here and choose what the app may do.</p>
-      </Field>
-      {data.apps.length ? (
-        <ItemGroup className="gap-2">
-          {data.apps.map((app) => (
-            <Item key={app.id} variant="outline" size="sm" role="listitem">
-              <ItemMedia variant="icon"><Bot /></ItemMedia>
-              <ItemContent>
-                <ItemTitle>{app.name}</ItemTitle>
-                <ItemDescription className="line-clamp-none">Used {ago(app.lastUsed).toLowerCase()} · {app.scopes.join(' · ')}</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Button size="sm" variant="ghost" onClick={() => ask({ title: `Disconnect ${app.name}?`, description: 'It loses access immediately.', action: 'Disconnect', destructive: true, onSubmit: async () => { await api.delete(`/connect/apps/${app.id}`); reload(); } })}>Disconnect</Button>
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
-      ) : (
-        <EmptyState icon={Bot} title="No apps connected" className="py-8 md:py-8" />
-      )}
     </div>
   );
 }

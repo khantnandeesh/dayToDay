@@ -22,10 +22,5 @@
   },
   "engines": {
     "node": ">=20.19"
-  },
-  "overrides": {
-    "monaco-editor": {
-      "dompurify": "^3.5.2"
-    }
   }
 }

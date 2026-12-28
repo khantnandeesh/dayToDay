@@ -302,7 +302,7 @@ export async function revokeOtherSessions(req, res) {
 export async function activity(req, res) {
   const events = await AuditLog.find({ userId: req.user._id }).sort({ timestamp: -1 }).limit(20).lean();
   res.json({
-    events: events.map(({ _id, event, timestamp, ip, device, message, level }) => ({ id: _id, event, timestamp, ip, device, message, level })),
+    events: events.map(({ _id, event, timestamp, ip, device, app, message, level }) => ({ id: _id, event, timestamp, ip, device, message: [app, message].filter(Boolean).join(': '), level })),
   });
 }
 

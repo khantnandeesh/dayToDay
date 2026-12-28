@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Code, HardDrive, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Bot, HardDrive, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Page } from '@/components/page';
 import { Button } from '@/components/ui/button';
@@ -12,11 +12,12 @@ export default function Home() {
   const { user } = useAuth();
   const { data: vault } = useResource('/vault');
   const { data: drive } = useResource('/drive');
+  const { data: ai } = useResource('/connect/apps');
 
   const cards = [
     { to: '/vault', icon: KeyRound, label: 'Vault', detail: vault && (vault.initialized ? `${vault.items.length} ${vault.items.length === 1 ? 'item' : 'items'}` : 'Not set up yet') },
     { to: '/drive', icon: HardDrive, label: 'Drive', detail: drive && `${bytes(drive.usage)} of ${bytes(drive.quota)} used` },
-    { to: '/code', icon: Code, label: 'Code', detail: 'Python' },
+    { to: '/ai', icon: Bot, label: 'AI apps', detail: ai && (ai.apps.length ? `${ai.apps.length} connected` : 'None connected') },
   ];
 
   return (

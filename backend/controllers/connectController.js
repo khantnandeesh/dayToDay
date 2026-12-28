@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import AuditLog from '../models/AuditLog.js';
 import McpGrant from '../models/McpGrant.js';
-import { env } from '../config/env.js';
 import { HttpError, objectId, parse } from '../lib/http.js';
 import { OAuthError, SCOPES, approve, checkAuthorization, deny } from '../mcp/oauth.js';
 import { audit } from '../services/audit.js';
@@ -33,23 +33,37 @@ export async function decide(req, res) {
   res.json({ redirect });
 }
 
+/** Everything the AI apps page shows, except vault access, which lives with the vault. */
 export async function apps(req, res) {
-  const grants = await McpGrant.find({ user: req.user._id, revokedAt: null, activatedAt: { $ne: null } }).sort({ lastUsed: -1 }).lean();
+  const user = req.user._id;
+  const [grants, activity] = await Promise.all([
+    McpGrant.find({ user, revokedAt: null, activatedAt: { $ne: null } }).sort({ lastUsed: -1 }).lean(),
+    AuditLog.find({ userId: user, $or: [{ app: { $ne: null } }, { event: /^(APP_|AI_VAULT_)/ }] }).sort({ timestamp: -1 }).limit(15).lean(),
+  ]);
   res.json({
-    url: `${env.frontendUrl}/mcp`,
-    apps: grants.map((grant) => ({
-      id: grant._id,
-      name: grant.clientName,
-      scopes: grant.scopes.map((id) => SCOPES[id] || id),
-      createdAt: grant.createdAt,
-      lastUsed: grant.lastUsed,
-    })),
+    permissions: Object.entries(SCOPES).map(([id, label]) => ({ id, label })),
+    apps: grants.map((grant) => ({ id: grant._id, name: grant.clientName, scopes: grant.scopes, createdAt: grant.createdAt, lastUsed: grant.lastUsed })),
+    activity: activity.map((entry) => ({ id: entry._id, event: entry.event, app: entry.app, message: entry.message, level: entry.level, timestamp: entry.timestamp })),
   });
 }
 
+/** Tools are looked up on every call, so a change applies to the app's very next request. */
+export async function changeScopes(req, res) {
+  const { scopes } = parse(z.object({ scopes: z.array(z.enum(Object.keys(SCOPES))).min(1, 'Leave at least one on, or disconnect the app') }), req.body);
+  const grant = await McpGrant.findOneAndUpdate(
+    { _id: parse(objectId, req.params.id), user: req.user._id, revokedAt: null },
+    { scopes: [...new Set(scopes)] },
+    { returnDocument: 'after' }
+  );
+  if (!grant) throw new HttpError(404, 'App not found.');
+  await audit('APP_CHANGED', { req, user: req.user, app: grant.clientName });
+  res.json({ scopes: grant.scopes });
+}
+
 export async function disconnect(req, res) {
-  const count = await revokeGrants({ _id: parse(objectId, req.params.id), user: req.user._id });
-  if (!count) throw new HttpError(404, 'App not found.');
-  await audit('APP_DISCONNECTED', { req, user: req.user });
+  const grant = await McpGrant.findOne({ _id: parse(objectId, req.params.id), user: req.user._id, revokedAt: null });
+  if (!grant) throw new HttpError(404, 'App not found.');
+  await revokeGrants({ _id: grant._id });
+  await audit('APP_DISCONNECTED', { req, user: req.user, app: grant.clientName });
   res.json({ ok: true });
 }

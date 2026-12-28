@@ -112,8 +112,3 @@
     cursor: pointer;
   }
 }
-
-/* The failing line in the code editor */
-.error-line {
-  background: color-mix(in oklab, var(--destructive) 14%, transparent);
-}

@@ -14,7 +14,6 @@ export const SCOPES = {
   'drive.read': 'See and read files in Drive',
   'drive.write': 'Upload, change, share and delete files in Drive',
   vault: 'Use the password vault, after you unlock it each time',
-  code: 'Run Python code',
   account: 'See your profile, devices and security activity, and sign devices out',
 };
 const ALL_SCOPES = Object.keys(SCOPES);
@@ -244,7 +243,7 @@ export async function approve(req, input, scopes) {
     codeChallenge: params.code_challenge,
     expiresAt: new Date(Date.now() + CODE_MS),
   });
-  await audit('APP_CONNECTED', { req, user: req.user, message: `${client.clientName}: ${granted.join(', ')}` });
+  await audit('APP_CONNECTED', { req, user: req.user, app: client.clientName });
   return redirectWith(req, params.redirect_uri, { code, state: params.state });
 }
 
@@ -285,9 +284,25 @@ async function useToken(kind, value, client) {
   const reused = await McpToken.findOne(filter).populate('grant');
   if (!reused?.grant || reused.grant.clientId !== client.clientId) throw invalidGrant();
   if (kind === 'refresh' && !reused.grant.revokedAt && Date.now() - reused.usedAt < REFRESH_GRACE_MS) return reused;
+  if (kind === 'refresh' && (await neverArrived(reused))) return reused;
   await revokeGrants({ _id: reused.grant._id });
-  await audit('APP_TOKEN_REUSED', { user: { _id: reused.grant.user }, level: 'ERROR', message: `${client.clientName} was disconnected` });
+  await audit('APP_TOKEN_REUSED', { user: { _id: reused.grant.user }, level: 'ERROR', app: client.clientName, message: 'An old key was used again. Connect the app again.' });
   throw invalidGrant();
+}
+
+/**
+ * A laptop that sleeps mid-refresh never receives its new tokens and later retries with the old one. That is
+ * safe to accept while nothing issued since has been used. The unclaimed tokens are retired, so if they do
+ * show up later it counts as theft and disconnects the app.
+ */
+async function neverArrived(token) {
+  const { grant } = token;
+  if (grant.revokedAt || grant.lastUsed > new Date(token.usedAt.getTime() + REFRESH_GRACE_MS)) return false;
+  const later = { grant: grant._id, kind: 'refresh', expiresAt: { $gt: token.expiresAt } };
+  if (await McpToken.exists({ ...later, usedAt: { $ne: null } })) return false;
+  await McpToken.updateMany(later, { usedAt: new Date(0) });
+  await McpToken.updateOne({ _id: token._id }, { usedAt: new Date() });
+  return true;
 }
 
 async function requireActiveUser(grant) {
