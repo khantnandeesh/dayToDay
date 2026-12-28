@@ -34,22 +34,22 @@ export class OAuthError extends Error {
   }
 }
 
-/** The address the client used to get here, limited to hosts we know. */
-export function baseUrl(req) {
-  if (req.get('x-forwarded-host') === new URL(env.frontendUrl).host) return env.frontendUrl;
-  return env.publicUrl || `${req.protocol}://${req.get('host')}`;
-}
+/** The API's own address. Sign-in always runs here, so an app sees one issuer however it connected. */
+const authUrl = (req) => env.publicUrl || `${req.protocol}://${req.get('host')}`;
+
+/** The address the app itself used, limited to ones we know. Apps check that it matches what they were given. */
+export const baseUrl = (req) => env.sites.find((site) => new URL(site).host === req.get('x-forwarded-host')) || authUrl(req);
 
 export const resourceMetadata = (req) => ({
   resource: `${baseUrl(req)}/mcp`,
-  authorization_servers: [baseUrl(req)],
+  authorization_servers: [authUrl(req)],
   scopes_supported: ALL_SCOPES,
   bearer_methods_supported: ['header'],
   resource_name: 'DayToDay',
 });
 
 export const serverMetadata = (req) => {
-  const base = baseUrl(req);
+  const base = authUrl(req);
   return {
     issuer: base,
     authorization_endpoint: `${base}/oauth/authorize`,
@@ -189,7 +189,7 @@ const authorization = z.object({
 function redirectWith(req, uri, params) {
   const url = new URL(uri);
   for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, value);
-  url.searchParams.set('iss', baseUrl(req));
+  url.searchParams.set('iss', authUrl(req));
   return url.href;
 }
 
@@ -222,7 +222,7 @@ export async function checkAuthorization(req, input) {
     } catch {
       /* handled below */
     }
-    if (![env.frontendUrl, env.publicUrl, baseUrl(req)].includes(origin)) throw fail('invalid_target', 'Unknown resource.');
+    if (![...env.sites, env.publicUrl, `${req.protocol}://${req.get('host')}`].includes(origin)) throw fail('invalid_target', 'Unknown resource.');
   }
 
   const requested = (params.scope || '').split(/\s+/).filter((scope) => scope in SCOPES);

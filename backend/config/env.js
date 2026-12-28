@@ -19,10 +19,18 @@ const secret = read('JWT_SECRET');
 
 export const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.DYNO);
 
+// The real address is built in, so the live site needs no setting for it.
+const SITE = 'https://nandeesh.dev';
+const configured = origin(read('FRONTEND_URL'));
+// Vercel's own address for the same site is accepted, but links should always show the real one.
+const isAlias = configured.endsWith('.vercel.app');
+
 export const env = {
   port: Number(process.env.PORT) || 5000,
   mongoUri: read('MONGODB_URI'),
-  frontendUrl: origin(read('FRONTEND_URL')) || (isProduction ? 'https://nandeesh.dev' : 'http://localhost:3000'),
+  frontendUrl: (!isAlias && configured) || (isProduction ? SITE : 'http://localhost:3000'),
+  // Every address the website answers on.
+  sites: [...new Set([configured, isProduction ? SITE : 'http://localhost:3000'].filter(Boolean))],
   publicUrl: origin(read('MCP_PUBLIC_URL')) || origin(read('BACKEND_URL')),
   // Used only to encrypt authenticator secrets at rest. Sessions are random tokens.
   appSecret: secret && secret !== PUBLISHED_SECRET ? secret : isProduction ? '' : 'local-development-only',
