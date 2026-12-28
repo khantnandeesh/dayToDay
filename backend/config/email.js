@@ -7,7 +7,14 @@ const user = process.env.EMAIL_USER?.trim();
 const pass = process.env.EMAIL_PASS?.replace(/\s+/g, '');
 const resendKey = process.env.RESEND_API_KEY?.trim();
 
-const gmail = user && pass ? nodemailer.createTransport({ service: 'gmail', auth: { user, pass } }) : null;
+const gmail = user && pass ? nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user, pass },
+        // Heroku gives up on a request after 30 seconds, so give up on Gmail well before that and try Resend.
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000,
+      }) : null;
 const resend = resendKey ? new Resend(resendKey) : null;
 
 export const emailProvider = () => (gmail ? 'gmail' : resend ? 'resend' : null);
@@ -39,22 +46,39 @@ async function sendMail({ to, subject, html, text }) {
     }
   }
   if (resend) {
-    const from = process.env.EMAIL_FROM || process.env.RESEND_FROM || 'DayToDay <security@mails.nandeesh.dev>';
-    const { error } = await resend.emails.send({ from, to, subject, html, text }).catch((error) => ({ error }));
-    if (!error) return;
-    failure = error.message;
+    // The second sender is Resend's own. It works without a verified domain, but only to the account owner.
+    const senders = [process.env.EMAIL_FROM || process.env.RESEND_FROM || 'DayToDay <security@mails.nandeesh.dev>', 'DayToDay <onboarding@resend.dev>'];
+    for (const from of senders) {
+      const { error } = await resend.emails.send({ from, to, subject, html, text }).catch((error) => ({ error }));
+      if (!error) return;
+      failure += `; Resend: ${error.message}`;
+    }
   }
 
   if (!isProduction) {
-    // Development only: codes must never reach production logs.
     console.log(`\n[email to ${to}] ${subject}\n${text}\n`);
     return;
   }
   console.error('Email could not be sent:', failure);
-  throw new HttpError(502, 'We could not send the email. Try again in a few minutes.');
+  throw new HttpError(503, 'We could not send the email. Try again in a few minutes.');
 }
 
-export const sendLoginCode = (to, code) =>
+/**
+ * Returns false when no email could be sent. Broken email must not lock people out of their own server, so the
+ * code then goes to the server log, which only the person running the server can read. It is useless without
+ * the password that was just entered.
+ */
+export async function sendLoginCode(to, code) {
+  try {
+    await sendLoginMail(to, code);
+    return true;
+  } catch {
+    console.warn(`Sign-in code for ${to}: ${code} (email is not working, so it is shown here)`);
+    return false;
+  }
+}
+
+const sendLoginMail = (to, code) =>
   sendMail({
     to,
     subject: `${code} is your DayToDay code`,

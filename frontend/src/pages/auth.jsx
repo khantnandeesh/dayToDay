@@ -120,10 +120,11 @@ export function Register() {
   );
 }
 
-function Verify({ challenge, method, email, onBack }) {
+function Verify({ challenge, method, emailed: sent, email, onBack }) {
   const { refresh } = useAuth();
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
+  const [emailed, setEmailed] = useState(sent);
   const totp = method === 'totp';
 
   const verify = async (value) => {
@@ -139,9 +140,10 @@ function Verify({ challenge, method, email, onBack }) {
 
   const resend = async () => {
     try {
-      await api.post('/auth/resend', { challenge });
+      const result = await api.post('/auth/resend', { challenge });
+      setEmailed(result.emailed);
       clear();
-      toast.success('New code sent');
+      if (result.emailed) toast.success('New code sent');
     } catch (problem) {
       toast.error(problem.message);
     }
@@ -149,9 +151,9 @@ function Verify({ challenge, method, email, onBack }) {
 
   return (
     <AuthLayout
-      title={recovery ? 'Use a recovery code' : totp ? 'Enter your code' : 'Check your email'}
+      title={recovery ? 'Use a recovery code' : totp || !emailed ? 'Enter your code' : 'Check your email'}
       description={
-        recovery ? 'Each recovery code works once.' : totp ? 'Open your authenticator app and enter the 6-digit code.' : <>We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.</>
+        recovery ? 'Each recovery code works once.' : totp ? 'Open your authenticator app and enter the 6-digit code.' : !emailed ? 'Your password is right, but the server could not send email. The code is in the server’s log instead. On Heroku: More, then View logs.' : <>We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.</>
       }
       footer={<button type="button" className="hover:text-foreground" onClick={onBack}>Back to sign in</button>}
     >

@@ -68,7 +68,7 @@ async function sendChallengeCode(challenge, token, user) {
   challenge.codeHash = sha256(`${token}:${code}`);
   challenge.sends += 1;
   await challenge.save();
-  await sendLoginCode(user.email, code);
+  return sendLoginCode(user.email, code);
 }
 
 async function beginChallenge(user, remember) {
@@ -81,9 +81,9 @@ async function beginChallenge(user, remember) {
     remember,
     expiresAt: new Date(Date.now() + CHALLENGE_MINUTES * 60_000),
   });
-  if (challenge.method === 'email') await sendChallengeCode(challenge, token, user);
-  else await challenge.save();
-  return { challenge: token, method: challenge.method };
+  if (challenge.method === 'email') return { challenge: token, method: 'email', emailed: await sendChallengeCode(challenge, token, user) };
+  await challenge.save();
+  return { challenge: token, method: 'totp' };
 }
 
 export async function getConfig(req, res) {
@@ -195,8 +195,7 @@ export async function resendCode(req, res) {
   const challenge = await AuthToken.findOne({ ...challengeFilter(token), method: 'email' }).populate('user');
   if (!challenge?.user) throw new HttpError(410, 'This sign-in expired. Start again.', { expired: true });
   if (challenge.sends >= MAX_SENDS) throw new HttpError(429, 'No more codes for this sign-in. Start again.');
-  await sendChallengeCode(challenge, token, challenge.user);
-  res.json({ ok: true });
+  res.json({ emailed: await sendChallengeCode(challenge, token, challenge.user) });
 }
 
 export async function forgotPassword(req, res) {

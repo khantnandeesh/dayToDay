@@ -1,7 +1,7 @@
 // Requests always go to the same origin. The session lives in an httpOnly cookie that scripts cannot read.
 export class ApiError extends Error {
   constructor(status, data) {
-    super(data?.message || 'Something went wrong. Try again.');
+    super(data?.message || `The server did not answer properly (${status}). Try again in a minute.`);
     this.status = status;
     this.data = data;
   }
