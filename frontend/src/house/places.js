@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { add, ball, box, fluted, grounded, group, plate, pool, random, ring, rod, soften, wall } from './kit';
-import { bookcase, closet, curtain, driveFile, folderDoor, painting, pendant, plant, rug, sofa, table, vaultDoor, vaultItem } from './objects';
+import { bookcase, closet, curtain, depositBoxes, driveFile, folderDoor, namedBox, painting, pendant, plant, rug, sofa, table, vaultDoor, vaultItem } from './objects';
+import { passwordHealth } from '@/lib/vault-health';
 
 /**
  * Each place returns { root, blocks, bounds, acts, spawns, tick }.
@@ -43,13 +44,13 @@ function light(root, kind, color, strength, position, distance = 0) {
   return lamp;
 }
 
-function shadows(lamp, [left, right, bottom, top, far], size = 2048) {
+function shadows(lamp, [left, right, bottom, top, far], size = matchMedia('(pointer: coarse)').matches ? 2048 : 4096) {
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(size, size);
   Object.assign(lamp.shadow.camera, { left, right, bottom, top, near: 0.5, far });
   lamp.shadow.bias = -0.0004;
   lamp.shadow.normalBias = 0.025;
-  lamp.shadow.radius = 5;
+  lamp.shadow.radius = size / 700;
 }
 
 // --- Garden and hall ---
@@ -444,7 +445,7 @@ export function buildVault(kit, items, types) {
 
   const [W, H] = [6.6, 3.1];
   const rows = Math.max(1, Math.ceil(closets.length / 2));
-  const L = Math.max(8, rows * 2.3 + 4.4);
+  const L = Math.max(8, rows * 2.3 + 4.6);
   shell(kit, root, W, L, H, { floor: kit.polished, wall: kit.graphite }, { start: [{ x: 0, y: 1.42, radius: 1.21 }] });
   const lid = add(root, new THREE.PlaneGeometry(W, L), kit.graphite, [0, H, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
   lid.receiveShadow = false;
@@ -491,25 +492,55 @@ export function buildVault(kit, items, types) {
     });
   });
 
-  // Centrepiece at the far end
-  const stage = group(root, [0, 0, -L / 2 + 1.25]);
-  rod(stage, [0.42, 0.48, 0.16, 48], kit.dark, [0, 0.08, 0]);
-  rod(stage, [0.3, 0.34, 0.82, 48], kit.graphite, [0, 0.55, 0]);
-  rod(stage, [0.38, 0.38, 0.05, 48], kit.steel, [0, 0.97, 0]);
-  ring(stage, [0.36, 0.01], kit.warm, [0, 1, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
-  seeThrough(add(stage, new THREE.CylinderGeometry(0.34, 0.34, 0.75, 48, 1, true), kit.glass, [0, 1.37, 0]));
-  const key = group(stage, [0, 1.36, 0]);
-  ring(key, [0.085, 0.02], kit.gold, [0, 0.16, 0]);
-  ring(key, [0.045, 0.012], kit.gold, [0, 0.16, 0]);
-  rod(key, [0.017, 0.017, 0.32], kit.gold, [0, -0.08, 0]);
-  for (const y of [-0.2, -0.13]) box(key, [0.09, 0.032, 0.022], kit.gold, [0.05, y, 0], { round: 0.005 });
-  blocks.push([-0.5, 0.5, -L / 2, -L / 2 + 1.8]);
-  plate(root, items.length ? 'Your vault' : 'Your vault is empty. Add the first thing.', [2.6, 0.24], [0, 2.45, -L / 2 + 0.02], { back: '#2b2f36', ink: '#ffe2a8', glow: 0.7 });
+  // The far wall: safe-deposit boxes, with your own in the middle
+  const end = -L / 2;
+  const bank = group(root, [0, 0, end + 0.03]);
+  const base = 0.24;
+  const [column, row] = [0.58, 0.265];
+  const boxes = [];
+  for (const side of [-1, 1]) {
+    for (let down = 0; down < 10; down += 1) {
+      for (let across = 0; across < 3; across += 1) boxes.push([side * (1.43 + column / 2) + (across - (side < 0 ? 2 : 0)) * column, base + row * (9.5 - down), column, row]);
+    }
+  }
+  const lower = [];
+  for (let down = 0; down < 2; down += 1) for (let across = 0; across < 4; across += 1) lower.push([(across - 1.5) * 0.655, base + row * (1.5 - down), 0.655, row, 201 + lower.length]);
+  depositBoxes(kit, bank, boxes.map((entry, index) => [...entry, 101 + index]), [W, H]);
+  depositBoxes(kit, bank, lower, [W, H]);
+  box(bank, [W, base - 0.02, 0.12], kit.walnut, [0, base / 2 - 0.01, 0.04], { round: 0.006 });
+  box(bank, [W, 0.1, 0.13], kit.walnut, [0, base + row * 10 + 0.06, 0.045], { round: 0.008 });
+  box(bank, [W - 0.2, 0.012, 0.02], kit.warm, [0, base + row * 10 + 0.004, 0.09], { round: 0, shadow: false });
+  for (const side of [-1, 1]) box(bank, [0.09, row * 10, 0.12], kit.walnut, [side * 1.365, base + row * 5, 0.04], { round: 0.008 });
+
+  // Ones that need a new password come first, then favourites, then whatever changed last
+  const health = passwordHealth(items);
+  const urgency = (item) => (health.has(item.id) ? 2 : 0) + (item.isFavorite ? 1 : 0);
+  const chosen = [...items].filter((item) => !item.broken).sort((a, b) => urgency(b) - urgency(a) || String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 9);
+  for (let index = 0; index < 9; index += 1) {
+    const [x, y] = [((index % 3) - 1) * 0.87, 1.87 - Math.floor(index / 3) * 0.415];
+    const item = chosen[index];
+    if (!item) {
+      box(bank, [0.846, 0.39, 0.05], kit.steel, [x, y, 0.03], { round: 0.007 });
+      continue;
+    }
+    const spot = namedBox(kit, bank, item, types[item.type]?.label || 'Other', health.get(item.id), [x, y, 0], [0.87, 0.415]);
+    acts.push({ object: spot, label: item.title, stand: at(x * 0.7, end + 1.75), look: at(x, end, y), run: { type: 'item', id: item.id } });
+  }
+
+  // What the lights add up to
+  const count = (kind) => [...health.values()].filter((value) => value === kind).length;
+  const [reused, weak] = [count('reused'), count('weak')];
+  const problems = [reused && `${reused} use the same password as another`, weak && `${weak} ${weak > 1 ? 'weak passwords' : 'weak password'}`].filter(Boolean).join(' · ');
+  const screen = group(bank, [0, 2.46, 0.07]);
+  box(screen, [2.6, 0.62, 0.05], kit.black, [0, 0, 0], { round: 0.012 });
+  const face = { back: '#14171b', glow: 0.8 };
+  plate(screen, items.length ? `${items.length} ${items.length > 1 ? 'things' : 'thing'} kept safe` : 'Your vault is empty', [2.4, 0.26], [0, 0.12, 0.027], { ...face, ink: '#f4ead8' });
+  plate(screen, items.length ? problems || 'Every password is strong and used once' : 'Press Add to keep the first thing here', [2.4, 0.17], [0, -0.14, 0.027], { ...face, ink: problems ? '#ffc266' : '#86dfa8' });
 
   root.add(new THREE.HemisphereLight('#e2e8f2', '#6b5f52', 1.7));
   const top = light(root, 'DirectionalLight', '#eef4ff', 1.5, [1.5, 9, 3]);
   shadows(top, [-L / 2 - 1, L / 2 + 1, -L / 2 - 1, L / 2 + 1, 24]);
-  light(root, 'PointLight', '#ffd59a', 9, [0, 2.4, -L / 2 + 1.6], 7);
+  light(root, 'PointLight', '#ffdcae', 4, [0, 2.7, -L / 2 + 2.6], 7);
   light(root, 'PointLight', '#ffe3bd', 10, [0, 2.3, L / 2 - 2.6], 9);
 
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
@@ -519,9 +550,7 @@ export function buildVault(kit, items, types) {
     surface: (px) => (Math.abs(px) < 1.05 ? 'rug' : 'stone'),
     roomy: inside(bounds, blocks, H - 0.2),
     spawns: { start: facing(at(0, L / 2 - 0.7), at(0, -L / 2, 1.5)) },
-    tick(delta, time, eye) {
-      key.rotation.y = time * 0.7;
-      key.position.y = 1.36 + Math.sin(time * 1.4) * 0.02;
+    tick(delta, _time, eye) {
       let moving = false;
       for (const act of acts) {
         if (!act.swing) continue;

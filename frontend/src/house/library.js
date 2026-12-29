@@ -48,7 +48,7 @@ function prepare(scene) {
     node.castShadow = node.receiveShadow = true;
     node.geometry.userData.shared = true;
     node.material.userData.shared = true;
-    if (node.material.map) node.material.map.anisotropy = 4;
+    if (node.material.map) node.material.map.anisotropy = 16;
     if (/ceiling/.test(node.material.name)) {
       const globe = node.material.name.includes('globe');
       node.material.emissive.set(globe ? '#ffd9a0' : '#ffe9cf');

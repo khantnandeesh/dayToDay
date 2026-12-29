@@ -20,8 +20,10 @@ export class House {
     this.sound = sound;
     this.events = { onAct, onFocus, onVeil };
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.ratio = Math.min(window.devicePixelRatio, 1.75);
+    this.ratio = this.finest;
     this.renderer.setPixelRatio(this.ratio);
+    this.frames = [];
+    this.stirred = 0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -53,7 +55,6 @@ export class House {
     this.busy = false; // while moving between places
     this.stride = 0;
     this.time = 0;
-    this.slow = 0;
 
     this.stop = new AbortController();
     const listen = (target, name, run) => target.addEventListener(name, run, { signal: this.stop.signal });
@@ -290,7 +291,7 @@ export class House {
     context.drawImage(picture, (canvas.width - width) / 2, top ? 0 : (canvas.height - height) / 2, width, height);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 8;
+    map.anisotropy = 16;
     frame.material.map?.dispose();
     frame.material.map = map;
     frame.material.needsUpdate = true;
@@ -455,16 +456,39 @@ export class House {
     this.renderer.render(this.place.scene, this.camera);
   }
 
-  /** Trade sharpness for smoothness on slower devices. */
+  /** The sharpest picture worth drawing: finer than the screen on plain displays, within reason on huge ones. */
+  get finest() {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    return Math.min(Math.max(window.devicePixelRatio, 1.5), 2.5, Math.sqrt(9e6 / Math.max(1, clientWidth * clientHeight)));
+  }
+
+  sharpen(ratio) {
+    if (Math.abs(ratio - this.renderer.getPixelRatio()) < 0.01) return;
+    this.renderer.setPixelRatio(ratio);
+    this.resize();
+  }
+
+  /**
+   * Trade sharpness for smoothness on slower devices, but only while moving: standing still is always sharp.
+   * Goes by the middle one of many frames, so a stutter while something loads does not count.
+   */
   adapt(real) {
-    this.slow = this.slow * 0.97 + Math.min(real, 0.2) * 0.03;
-    if (this.time < 3 || this.slow < 0.034 || this.time - (this.adapted || 0) < 3) return;
-    this.adapted = this.time;
-    if (this.ratio > 0.8) {
-      this.ratio = Math.max(0.8, this.ratio * 0.75);
-      this.renderer.setPixelRatio(this.ratio);
-      this.resize();
+    const { finest } = this;
+    const view = `${this.camera.position.toArray().map((value) => value.toFixed(3))}${this.yaw.toFixed(4)}${this.pitch.toFixed(4)}`;
+    if (view !== this.view || this.busy) this.stirred = this.time;
+    this.view = view;
+    if (this.time - this.stirred > 0.35) {
+      this.sharpen(finest);
+      return;
     }
+    this.sharpen(Math.min(this.ratio, finest));
+    this.frames.push(real);
+    const seen = this.frames.reduce((total, seconds) => total + seconds, 0);
+    if (this.frames.length < 45 && (seen < 2.5 || this.frames.length < 8)) return;
+    const typical = this.frames.sort((a, b) => a - b)[this.frames.length >> 1];
+    this.frames = [];
+    const softest = Math.min(1, finest);
+    if (typical > 0.03 && this.ratio > softest) this.ratio = Math.max(softest, Math.min(this.ratio, finest) * 0.82);
   }
 
   // --- Your body ---

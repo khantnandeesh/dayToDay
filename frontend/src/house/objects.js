@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { add, ball, box, canvasOf, fluted, grounded, group, hash, letter, picture, plate, pool, random, ring, rod } from './kit';
 
 /** Furniture, doors and the little things on the shelves. Everything faces +z. */
@@ -284,6 +285,80 @@ export function vaultItem(kit, parent, item, at) {
   }
   nameplate(kit, spot, item.title);
   return { spot, thing };
+}
+
+// --- Safe-deposit boxes ---
+
+/** Rows of steel boxes with two locks each, the way banks keep them. `boxes` are [x, y, width, height, number]. */
+export function depositBoxes(kit, parent, boxes, [width, height]) {
+  const place = new THREE.Object3D();
+  const many = (geometry, material, count, spot) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    for (let index = 0; index < count; index += 1) {
+      place.position.set(0, 0, 0);
+      place.rotation.set(0, 0, 0);
+      place.scale.setScalar(1);
+      spot(index);
+      place.updateMatrix();
+      mesh.setMatrixAt(index, place.matrix);
+    }
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  };
+  const [first] = boxes;
+  const [wide, tall] = [first[2] - 0.022, first[3] - 0.022];
+  const front = new RoundedBoxGeometry(wide, tall, 0.05, 3, 0.007);
+  many(front, kit.steel, boxes.length, (index) => place.position.set(boxes[index][0], boxes[index][1], 0.03));
+  // A raised panel, so each door catches the light twice
+  many(new RoundedBoxGeometry(wide - 0.05, tall - 0.05, 0.014, 2, 0.005), kit.steel, boxes.length, (index) => place.position.set(boxes[index][0], boxes[index][1], 0.057));
+  const lock = new THREE.CylinderGeometry(0.017, 0.019, 0.014, 24).rotateX(Math.PI / 2);
+  many(lock, kit.brass, boxes.length * 2, (index) => {
+    const [x, y] = boxes[index >> 1];
+    place.position.set(x + wide * 0.18 + (index % 2) * 0.052, y - 0.012, 0.07);
+  });
+  many(new THREE.BoxGeometry(0.0035, 0.015, 0.003), kit.black, boxes.length * 2, (index) => {
+    const [x, y] = boxes[index >> 1];
+    place.position.set(x + wide * 0.18 + (index % 2) * 0.052, y - 0.012, 0.078);
+  });
+  many(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 10), kit.dark, boxes.length * 2, (index) => {
+    const [x, y] = boxes[index >> 1];
+    place.position.set(x - wide / 2 - 0.004, y + (index % 2 ? 1 : -1) * tall * 0.3, 0.056);
+  });
+  many(new RoundedBoxGeometry(0.1, 0.05, 0.006, 2, 0.003), kit.brass, boxes.length, (index) => place.position.set(boxes[index][0] - wide * 0.2, boxes[index][1], 0.066));
+
+  // All the numbers are one picture laid over the whole bank
+  const scale = 600;
+  const canvas = canvasOf(Math.round(width * scale), Math.round(height * scale), (context) => {
+    context.fillStyle = '#2a1d10';
+    context.font = '600 22px "Geist Variable", system-ui, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (const [x, y, , , number] of boxes) context.fillText(String(number), (x - wide * 0.2 + width / 2) * scale, (height - y) * scale + 1);
+  });
+  add(parent, new THREE.PlaneGeometry(width, height), picture(canvas, { transparent: true, depthWrite: false }), [0, height / 2, 0.0705], { shadow: false }).raycast = () => {};
+}
+
+const WARNINGS = { reused: 'Reused password', weak: 'Weak password' };
+
+/** One of your own things in a box: its name on brass, and a light that is green when its password is sound. */
+export function namedBox(kit, parent, item, kind, warning, at, [width, height]) {
+  const spot = group(parent, at);
+  const [wide, tall] = [width - 0.024, height - 0.024];
+  box(spot, [wide, tall, 0.05], kit.steel, [0, 0, 0.03], { round: 0.007 });
+  for (const side of [-1, 1]) {
+    box(spot, [wide - 0.03, 0.008, 0.01], kit.brass, [0, side * (tall / 2 - 0.018), 0.056], { round: 0.003, shadow: false });
+    box(spot, [0.008, tall - 0.03, 0.01], kit.brass, [side * (wide / 2 - 0.018), 0, 0.056], { round: 0.003, shadow: false });
+  }
+  box(spot, [wide - 0.12, 0.1, 0.012], kit.brass, [0, tall * 0.18, 0.058], { round: 0.004, shadow: false });
+  plate(spot, item.title, [wide - 0.14, 0.082], [0, tall * 0.18, 0.0655], { bold: 650 });
+  plate(spot, warning ? WARNINGS[warning] : kind, [wide * 0.56, 0.05], [-wide * 0.13, -tall * 0.24, 0.0565], { back: '#23272d', ink: warning ? '#ffc266' : '#d6dbe2', glow: 0.5 });
+  for (const x of [wide * 0.24, wide * 0.32]) {
+    rod(spot, [0.018, 0.02, 0.016, 28], kit.brass, [x, -tall * 0.24, 0.062], { rotate: [Math.PI / 2, 0, 0], shadow: false });
+    box(spot, [0.004, 0.017, 0.003], kit.black, [x, -tall * 0.24, 0.071], { round: 0, shadow: false });
+  }
+  ring(spot, [0.011, 0.003], kit.brass, [wide * 0.41, -tall * 0.24, 0.057], { shadow: false });
+  ball(spot, 0.0095, warning ? kit.amber : kit.green, [wide * 0.41, -tall * 0.24, 0.057]).castShadow = false;
+  return spot;
 }
 
 // --- Drive files ---

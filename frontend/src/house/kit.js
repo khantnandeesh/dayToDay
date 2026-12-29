@@ -28,7 +28,7 @@ function draw(width, height, paint) {
 function texture(canvas, { repeat, color = true } = {}) {
   const map = new THREE.CanvasTexture(canvas);
   if (color) map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 16;
   if (repeat) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.repeat.set(...repeat);
@@ -74,7 +74,7 @@ export function createKit(night, library) {
       const map = source.clone();
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
       map.repeat.set(1 / size, 1 / size);
-      map.anisotropy = 8;
+      map.anisotropy = 16;
       if (color) map.colorSpace = THREE.SRGBColorSpace;
       return map;
     };
@@ -122,6 +122,7 @@ export function createKit(night, library) {
     warm: standard({ color: '#fff1d6', emissive: '#ffca7a', emissiveIntensity: night ? 2.6 : 1.4 }),
     cool: standard({ color: '#eaf3ff', emissive: '#bcd8ff', emissiveIntensity: 1.8 }),
     green: standard({ color: '#5cf09a', emissive: '#2fe07d', emissiveIntensity: 2 }),
+    amber: standard({ color: '#ffab3d', emissive: '#ff9a1f', emissiveIntensity: 1.8 }),
     glass: standard({ color: '#dcebf2', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }),
   };
 
@@ -329,21 +330,23 @@ export function picture(canvas, options = {}) {
 
 /** Text on a small plate, cut to fit. */
 export function plate(parent, text, [width, height], at, { back = '#fbf8f0', ink = '#1d1f23', glow = 0, rotate, bold = 500 } = {}) {
-  const scale = 128 / height;
-  const canvas = draw(Math.min(1024, Math.round(width * scale)), 128, (context, across, down) => {
+  // Letters keep their shape however long the plate is.
+  const scale = Math.min(160 / height, 2048 / width);
+  const tall = Math.round(height * scale);
+  const canvas = draw(Math.round(width * scale), tall, (context, across, down) => {
     context.fillStyle = back;
     context.fillRect(0, 0, across, down);
     context.fillStyle = ink;
-    context.font = `${bold} 62px "Geist Variable", system-ui, sans-serif`;
+    context.font = `${bold} ${Math.round(tall * 0.5)}px "Geist Variable", system-ui, sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     let shown = String(text);
-    const room = across - 36;
+    const room = across - tall * 0.3;
     if (context.measureText(shown).width > room) {
       while (shown.length > 1 && context.measureText(`${shown}…`).width > room) shown = shown.slice(0, -1);
       shown = `${shown.trimEnd()}…`;
     }
-    context.fillText(shown, across / 2, down / 2 + 3);
+    context.fillText(shown, across / 2, down * 0.525);
   });
   const material = picture(canvas, glow ? { emissive: '#ffffff', emissiveIntensity: glow } : {});
   if (glow) material.emissiveMap = material.map;
