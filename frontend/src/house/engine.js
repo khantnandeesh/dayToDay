@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { breather, canPoint, join, upload } from './merge';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createKit, release } from './kit';
 import { LENGTH, THROUGH, buildPassage } from './passage';
@@ -20,10 +21,8 @@ export class House {
     this.sound = sound;
     this.events = { onAct, onFocus, onVeil };
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.ratio = this.finest;
-    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setPixelRatio(this.finest);
     this.frames = [];
-    this.stirred = 0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -51,6 +50,7 @@ export class House {
     this.keys = new Set();
     this.tweens = new Set();
     this.ray = new THREE.Raycaster();
+    canPoint(this.ray);
     this.pointer = null;
     this.paused = false; // while a dialog is open
     this.busy = false; // while moving between places
@@ -120,6 +120,10 @@ export class House {
     // Give the furniture a moment to arrive, so it is standing there when the door opens.
     await Promise.race([this.kit.arrivals(), new Promise((done) => setTimeout(done, 3500))]);
     if (this.gone) return place;
+    const rest = breather();
+    await join(place.root, place.acts.flatMap(({ leaf, thing, hide = [] }) => [leaf, thing, ...hide]).filter(Boolean), rest);
+    await upload(this.renderer, place.root, rest);
+    if (this.gone) return place;
     const scene = new THREE.Scene();
     scene.environment = this.surroundings.texture;
     scene.environmentIntensity = this.kit.night ? 0.24 : 0.5;
@@ -155,12 +159,15 @@ export class House {
     if (this.gone || place.gone) return;
     const { scene, heart = new THREE.Vector3(0, 1.5, 0) } = place;
     const walker = this.walker.root;
-    const shown = walker.visible;
-    walker.visible = false;
+    // Neither you nor the lamps: a lamp this close would flood everything that shines.
+    const away = [walker];
+    place.root.traverse((node) => node.userData.lamp && away.push(node));
+    const shown = away.map((node) => node.visible);
+    for (const node of away) node.visible = false;
     scene.environment = this.surroundings.texture;
     scene.environmentIntensity = this.kit.night ? 0.24 : 0.5;
     const made = this.maker.fromScene(scene, 0, 0.1, 200, { size: 256, position: heart });
-    walker.visible = shown;
+    away.forEach((node, index) => { node.visible = shown[index]; });
     place.reflections?.dispose();
     place.reflections = made;
     scene.environment = made.texture;
@@ -241,6 +248,12 @@ export class House {
       return;
     }
     const passage = buildPassage(this.kit, { round: act.round, title, look: identity });
+    await join(passage.root, [passage.portal]);
+    if (over()) {
+      release(passage.root, this.kit);
+      this.discard(next);
+      return;
+    }
     this.passage = passage;
     passage.surface = act.round ? 'metal' : 'rug';
     const { door } = act;
@@ -511,7 +524,13 @@ export class House {
     scout.matrix.multiplyMatrices(across, camera.matrixWorld).decompose(scout.position, scout.quaternion, scout.scale);
     next.view?.(scout.position);
     const { needsUpdate } = renderer.shadowMap;
+    // Only the opening shows it, so only that much of it is drawn.
+    renderer.clear();
+    this.throughOpening();
+    renderer.shadowMap.needsUpdate = !this.ahead.shaded; // nothing moves in there yet
+    this.ahead.shaded = true;
     renderer.render(next.scene, scout);
+    renderer.setScissorTest(false);
     renderer.shadowMap.needsUpdate = needsUpdate;
     renderer.clearDepth();
     renderer.autoClear = false;
@@ -522,39 +541,54 @@ export class House {
     renderer.autoClear = true;
   }
 
-  /** The sharpest picture worth drawing: finer than the screen on plain displays, within reason on huge ones. */
-  get finest() {
-    const { clientWidth, clientHeight } = this.renderer.domElement;
-    return Math.min(Math.max(window.devicePixelRatio, 1.5), 2.5, Math.sqrt(9e6 / Math.max(1, clientWidth * clientHeight)));
-  }
-
-  sharpen(ratio) {
-    if (Math.abs(ratio - this.renderer.getPixelRatio()) < 0.01) return;
-    this.renderer.setPixelRatio(ratio);
-    this.resize();
+  /** Limit drawing to the part of the screen that the far opening of the passage covers. */
+  throughOpening() {
+    const { renderer, camera } = this;
+    const { portal } = this.passage;
+    const { width, height, radius = 0 } = portal.geometry.parameters;
+    const [across, up] = [width / 2 || radius, height / 2 || radius];
+    const { clientWidth, clientHeight } = renderer.domElement;
+    const [low, high, corner] = [[1, 1], [-1, -1], new THREE.Vector3()];
+    portal.updateWorldMatrix(true, false);
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      corner.set(x * across, y * up, 0).applyMatrix4(portal.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+      if (corner.z > -0.1) return; // beside us already, so it may cover anything
+      corner.applyMatrix4(camera.projectionMatrix);
+      [corner.x, corner.y].forEach((value, axis) => {
+        low[axis] = Math.min(low[axis], value);
+        high[axis] = Math.max(high[axis], value);
+      });
+    }
+    const edge = (value, size) => ((Math.min(1, Math.max(-1, value)) + 1) / 2) * size;
+    const [left, bottom] = [edge(low[0], clientWidth) - 2, edge(low[1], clientHeight) - 2];
+    renderer.setScissor(left, bottom, Math.max(0, edge(high[0], clientWidth) - left + 2), Math.max(0, edge(high[1], clientHeight) - bottom + 2));
+    renderer.setScissorTest(true);
   }
 
   /**
-   * Trade sharpness for smoothness on slower devices, but only while moving: standing still is always sharp.
+   * How finely to draw: as finely as the screen shows, and finer than that on plain displays, within reason on
+   * huge ones. It is the same walking or standing, because a picture that softens as you move looks out of focus.
+   */
+  get finest() {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const [least, most] = this.eased ? [1, 1.6] : [1.5, 2];
+    return Math.min(Math.max(window.devicePixelRatio, least), most, Math.max(1, Math.sqrt(9e6 / Math.max(1, clientWidth * clientHeight))));
+  }
+
+  /**
+   * A device that cannot keep up gets a slightly plainer picture, once, for the rest of the visit.
    * Goes by the middle one of many frames, so a stutter while something loads does not count.
    */
   adapt(real) {
-    const { finest } = this;
-    const view = `${this.camera.position.toArray().map((value) => value.toFixed(3))}${this.yaw.toFixed(4)}${this.pitch.toFixed(4)}`;
-    if (view !== this.view || this.busy) this.stirred = this.time;
-    this.view = view;
-    if (this.time - this.stirred > 0.35) {
-      this.sharpen(finest);
-      return;
-    }
-    this.sharpen(Math.min(this.ratio, finest));
+    if (this.eased || this.busy) return;
     this.frames.push(real);
-    const seen = this.frames.reduce((total, seconds) => total + seconds, 0);
-    if (this.frames.length < 45 && (seen < 2.5 || this.frames.length < 8)) return;
+    if (this.frames.length < 90) return;
     const typical = this.frames.sort((a, b) => a - b)[this.frames.length >> 1];
     this.frames = [];
-    const softest = Math.min(1, finest);
-    if (typical > 0.03 && this.ratio > softest) this.ratio = Math.max(softest, Math.min(this.ratio, finest) * 0.82);
+    this.eased = typical > 0.04;
+    if (!this.eased) return;
+    this.renderer.setPixelRatio(this.finest);
+    this.resize();
   }
 
   // --- Your body ---

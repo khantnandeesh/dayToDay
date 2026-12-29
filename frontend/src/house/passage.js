@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ART } from './identity';
 import { add, box, plate, ring, rod } from './kit';
+import { clayLamp, mehrab } from './craft';
 import { painting } from './objects';
 
 /**
@@ -15,8 +16,8 @@ export function buildPassage(kit, { round, title, look }) {
   const root = new THREE.Group();
   if (round) tunnel(kit, root);
   else corridor(kit, root, title, look);
-  const lamps = round ? [0.6, 1.8, 3, 4.2].map((z) => new THREE.Vector3(0, 2.3, -z)) : [1.2, 3.6].map((z) => new THREE.Vector3(0, 2.3, -z));
-  paintLight(root, kit, lamps, round ? 0.34 : 0.42);
+  const lamps = round ? [0.7, 2, 3.3, 4.6].flatMap((z) => [-0.5, 0.5].map((x) => new THREE.Vector3(x, 0.95, -z))) : [new THREE.Vector3(0, 2.25, -LENGTH / 2)];
+  paintLight(root, kit, lamps, round ? 0.22 : 0.44, round ? 0.34 : 0.95);
 
   // The far opening. It draws nothing, and keeps what is behind it from being drawn over the place ahead.
   const window = new THREE.MeshBasicMaterial({ colorWrite: false });
@@ -54,17 +55,15 @@ function corridor(kit, root, title, look) {
       painting(kit, root, [side * (W / 2 - 0.002), 1.56, z], -side * (Math.PI / 2), name, Math.min(0.66, 0.6 * ART[name]));
     }
   }
-  for (const z of [-1.2, -3.6]) {
-    rod(root, [0.13, 0.15, 0.05, 32], kit.brass, [0, H - 0.025, z]);
-    add(root, new THREE.SphereGeometry(0.12, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), kit.warm, [0, H - 0.05, z]);
-  }
+  // One lamp is enough for the whole way
+  rod(root, [0.045, 0.06, 0.03, 32], kit.brass, [0, H - 0.015, middle]);
+  add(root, new THREE.SphereGeometry(0.1, 32, 20), kit.warm, [0, H - 0.12, middle]);
 
   // The far wall, with an opening the size of every door
   const end = -LENGTH;
   for (const side of [-1, 1]) pane(root, (W - 1.1) / 2, H, wall, [side * (0.55 + (W - 1.1) / 4), H / 2, end]);
   pane(root, 1.1, H - 2.15, wall, [0, 2.15 + (H - 2.15) / 2, end]);
-  for (const side of [-1, 1]) box(root, [0.08, 2.2, 0.05], kit.walnut, [side * 0.58, 1.1, end + 0.02]);
-  box(root, [1.24, 0.08, 0.05], kit.walnut, [0, 2.19, end + 0.02]);
+  mehrab(kit, root, [1.26, 2.24], [0, 0, end + 0.035], { border: 0.1, crown: 0.07, depth: 0.06, spring: 0.78, lobes: 4 });
   plate(root, title, [0.86, 0.15], [0, 2.35, end + 0.03]);
 
   // Lining, so nothing shows round the edges of the door
@@ -72,19 +71,26 @@ function corridor(kit, root, title, look) {
   box(root, [1.1, 0.03, THROUGH + 0.03], kit.walnut, [0, 2.135, end - THROUGH / 2 - 0.015], { round: 0 });
 }
 
+/** Lime plaster between hoops of brass, with a row of small lamps down each side. */
 function tunnel(kit, root) {
   const [radius, middle] = [1.2, 1.42];
   const length = LENGTH + THROUGH;
-  const steel = new THREE.MeshStandardMaterial({ color: '#8d949c', side: THREE.BackSide });
-  add(root, new THREE.CylinderGeometry(radius, radius, length, 64, 30, true), steel, [0, middle, -length / 2], { rotate: [Math.PI / 2, 0, 0] });
-  for (let step = 0; step < 9; step += 1) ring(root, [radius - 0.02, step % 2 ? 0.028 : 0.05], step % 2 ? kit.cool : kit.dark, [0, middle, -0.3 - step * 0.54]);
-  box(root, [1.46, 0.05, length], kit.dark, [0, 0.5, -length / 2], { round: 0 });
-  for (const side of [-1, 1]) box(root, [0.03, 0.02, length], kit.warm, [side * 0.7, 0.53, -length / 2], { round: 0 });
-  for (let tread = 0; tread < 24; tread += 1) box(root, [1.2, 0.008, 0.05], kit.steel, [0, 0.53, -0.1 - tread * 0.2], { round: 0 });
+  const lining = kit.wall('#b5674a').clone();
+  lining.side = THREE.BackSide;
+  lining.userData.keepMaps = true;
+  add(root, new THREE.CylinderGeometry(radius, radius, length, 64, 30, true), lining, [0, middle, -length / 2], { rotate: [Math.PI / 2, 0, 0] });
+  for (let step = 0; step < 5; step += 1) {
+    const z = -0.3 - step * 1.08;
+    ring(root, [radius - 0.012, 0.05], kit.walnut, [0, middle, z]);
+    ring(root, [radius - 0.055, 0.012], kit.brass, [0, middle, z]);
+  }
+  box(root, [1.46, 0.05, length], kit.walnut, [0, 0.5, -length / 2], { round: 0 });
+  box(root, [0.8, 0.012, length], kit.woven('#a3324a'), [0, 0.532, -length / 2], { round: 0 });
+  for (const side of [-1, 1]) for (let lamp = 0; lamp < 4; lamp += 1) clayLamp(kit, root, [side * 0.58, 0.525, -0.84 - lamp * 1.08], 1.25);
 }
 
 /** Swap every material for one that ignores the lamps of the room, and colour it as if lit by its own. */
-function paintLight(root, kit, lamps, shade) {
+function paintLight(root, kit, lamps, shade, strength) {
   root.updateMatrixWorld(true);
   const made = new Map();
   const [spot, face, way] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -92,9 +98,9 @@ function paintLight(root, kit, lamps, shade) {
     if (!mesh.isMesh) return;
     const { material: old, geometry } = mesh;
     mesh.castShadow = mesh.receiveShadow = false;
-    const glows = old === kit.warm || old === kit.cool;
+    const glows = old === kit.warm || old === kit.flame;
     if (!made.has(old)) {
-      const color = glows ? new THREE.Color(old === kit.warm ? '#fff0cf' : '#e6f0ff').multiplyScalar(1.5) : old.color.clone();
+      const color = glows ? new THREE.Color(old === kit.warm ? '#fff0cf' : '#ffc04d').multiplyScalar(1.5) : old.color.clone();
       const material = new THREE.MeshBasicMaterial({ map: old.map, color, side: old.side, vertexColors: !glows });
       material.userData.keepMaps = kit.isShared(old) || Boolean(old.userData.keepMaps);
       made.set(old, material);
@@ -110,7 +116,7 @@ function paintLight(root, kit, lamps, shade) {
       for (const lamp of lamps) {
         way.copy(lamp).sub(spot);
         const far = way.length();
-        light += ((0.35 + 0.65 * Math.abs(face.dot(way.divideScalar(far || 1)))) * 0.62) / (0.55 + far * far * 0.42);
+        light += ((0.35 + 0.65 * Math.abs(face.dot(way.divideScalar(far || 1)))) * strength) / (0.55 + far * far * 0.42);
       }
       colors.set([light, light * 0.965, light * 0.9], index * 3);
     }

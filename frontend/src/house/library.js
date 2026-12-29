@@ -4,15 +4,45 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Photographed materials, scanned furniture and museum paintings (see assets/CREDITS.md), all served by this site. */
 const urls = new Map(
-  Object.entries(import.meta.glob('./assets/*.{webp,glb}', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [path.match(/([^/]+)\.\w+$/)[1], url])
+  Object.entries(import.meta.glob('./assets/*.{webp,glb}', { eager: true, query: '?url&no-inline', import: 'default' })).map(([path, url]) => [path.match(/([^/]+)\.\w+$/)[1], url])
 );
 const MATERIAL = /-[dnr]$/;
 
 const images = new THREE.TextureLoader();
+const PLAIN = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+
+/** Whether this browser can unpack pictures away from the page, and turn them the way up the graphics card wants. */
+const unpacks = (async () => {
+  try {
+    const [from, to] = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: 1, height: 2 }));
+    from.getContext('2d').fillRect(0, 0, 1, 1);
+    const drawn = to.getContext('2d');
+    drawn.drawImage(await createImageBitmap(from, { ...PLAIN, imageOrientation: 'flipY' }), 0, 0);
+    return drawn.getImageData(0, 1, 1, 1).data[3] === 255;
+  } catch {
+    return false;
+  }
+})();
+
+const asTexture = (bitmap) => Object.assign(new THREE.Texture(bitmap), { flipY: false, needsUpdate: true });
+
+async function image(url, options) {
+  if (!(await unpacks)) return images.loadAsync(url);
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+  return asTexture(await createImageBitmap(await answer.blob(), { ...PLAIN, imageOrientation: 'flipY', ...options }));
+}
 const things = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-// Read pictures as images rather than fetching them, which the site's security rules do not allow for models.
+// Pictures inside a model are unpacked from memory: fetching them back, as usual, is not allowed by the site's security rules.
 things.register((parser) => {
   parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+  const usual = parser.loadImageSource.bind(parser);
+  parser.loadImageSource = async (index, loader) => {
+    const { bufferView, mimeType } = parser.json.images[index];
+    if (bufferView === undefined || !(await unpacks)) return usual(index, loader);
+    const bytes = await parser.getDependency('bufferView', bufferView);
+    return asTexture(await createImageBitmap(new Blob([bytes], { type: mimeType }), PLAIN));
+  };
   return { name: 'pictures' };
 });
 
@@ -39,10 +69,10 @@ function shelf(fetchOne) {
   return { get, now };
 }
 
-const textures = shelf((url) => images.loadAsync(url));
+const textures = shelf((url) => image(url));
 const models = shelf(async (url) => prepare((await things.loadAsync(url)).scene));
 const pictures = shelf(async (url) => {
-  const picture = await images.loadAsync(url);
+  const picture = await image(url, /-view/.test(url) ? { premultiplyAlpha: 'premultiply' } : {});
   picture.colorSpace = THREE.SRGBColorSpace;
   picture.anisotropy = 16;
   return picture;
@@ -50,7 +80,7 @@ const pictures = shelf(async (url) => {
 const library = { textures: textures.now, models, pictures, sway: { value: 0 }, fetchFor };
 
 /** Things every folder room has. */
-const COMMON = ['cabinet', 'vase-jug', 'succulent', 'tree', 'plant', 'books', 'vase-wide', 'vase-tall', 'vase-brass', 'crate', 'camera', 'cassette', 'carton'];
+const COMMON = ['cabinet', 'lamp', 'succulent', 'tree', 'plant', 'books', 'ewer', 'pottery', 'lota', 'handi', 'crate', 'camera', 'cassette', 'carton'];
 
 /** Start bringing in what a room needs before anyone opens its door. */
 function fetchFor({ art, statue, corner }) {

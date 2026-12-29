@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { add, ball, box, fluted, grounded, group, plate, pool, random, ring, rod, soften, wall } from './kit';
-import { bookcase, closet, curtain, depositBoxes, dial, driveFile, folderDoor, namedBox, painting, pendant, plant, rug, sofa, table, vaultDoor, vaultItem } from './objects';
+import { moves } from './merge';
+import { add, ball, box, fluted, grounded, group, halo, plate, random, ring, rod, soften, wall } from './kit';
+import { bell, clayLamp, cusped, jaali, jhoola, kalash, mandalaLeaf, matkas, mehrab, pillar, rangoli, rosette, roundFrame, samai, stand, tiles, toran, tulsi, turned, urli } from './craft';
+import { bookcase, closet, curtain, depositBoxes, dial, driveFile, folderDoor, namedBox, painting, pendant, plant, sofa, table, vaultDoor, vaultItem } from './objects';
 import { ART, identityOf } from './identity';
 import { passwordHealth } from '@/lib/vault-health';
 
@@ -66,94 +68,96 @@ export function buildHome(kit) {
 
   const follow = [sky(kit, root), ...garden(kit, root)];
 
+  const ochre = kit.wall('#e2b87e');
+  const teal = kit.paint('#1f6466');
   // House shell. Walls are cut open where the doors and windows are.
   const windows = [-3.1, 3.1].map((place) => ({ x: place, y: 0.75, width: 2, height: 1.65 }));
   floor(root, W, D, kit.floor, [0, 0.02, 0]);
   add(root, new THREE.BoxGeometry(W + 0.7, 0.2, D + 0.7), kit.stone, [0, -0.09, 0]);
   wall(root, W, H, kit.plaster, [0, 0, z], Math.PI, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
-  wall(root, W + T * 2, H + 0.1, kit.outside, [0, 0, z + T], 0, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
+  wall(root, W + T * 2, H + 0.1, ochre, [0, 0, z + T], 0, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
   wall(root, W, H, kit.limewash, [0, 0, -z], 0, [{ x: 0, y: 1.42, radius: 1.24 }]);
   wall(root, D, H, kit.plaster, [-x, 0, 0], LEFT, [{ x: 0.6, width: 1.1, height: 2.15 }]);
   const side = { x: 0.4, y: 0.75, width: 3, height: 1.65 };
   wall(root, D, H, kit.plaster, [x, 0, 0], RIGHT, [side], T / 2);
-  wall(root, D + T * 2, H + 0.1, kit.cladding, [x + T, 0, 0], LEFT, [{ ...side, x: -0.4 }], T / 2);
+  wall(root, D + T * 2, H + 0.1, ochre, [x + T, 0, 0], LEFT, [{ ...side, x: -0.4 }], T / 2);
   // The passage to Drive runs through this side, so it steps aside while someone is in it.
-  const annex = wall(root, D + T * 2, H + 0.1, kit.cladding, [-x - 2.4, 0, 0], RIGHT);
-  box(root, [2.4, H + 0.1, 0.1], kit.cladding, [-x - 1.2, H / 2 + 0.05, z + 0.1], { round: 0 });
+  const annex = wall(root, D + T * 2, H + 0.1, ochre, [-x - 2.4, 0, 0], RIGHT);
+  box(root, [2.4, H + 0.1, 0.1], ochre, [-x - 1.2, H / 2 + 0.05, z + 0.1], { round: 0 });
+  const dado = kit.wall('#9c4a33');
+  for (const [from, to] of [[-x - 2.4, -0.86], [0.86, x + T]]) box(root, [to - from, 0.68, 0.02], dado, [(from + to) / 2, 0.34, z + T + 0.012], { round: 0.004 });
   add(root, sheet(W, D), kit.ceiling, [0, H, 0], { rotate: [Math.PI / 2, 0, 0] });
   for (let beam = -2; beam <= 2; beam += 1) box(root, [W, 0.16, 0.13], kit.oak, [0, H - 0.08, beam * 1.75], { round: 0.008 });
   for (const [width, position, turn] of [[4.25, [-2.87, 0.06, z - 0.012], 0], [4.25, [2.87, 0.06, z - 0.012], 0], [3.6, [-3.2, 0.06, -z + 0.012], 0], [3.6, [3.2, 0.06, -z + 0.012], 0], [D, [x - 0.012, 0.06, 0], LEFT]]) {
     box(root, [width, 0.12, 0.024], kit.white, position, { rotate: [0, turn, 0], round: 0.004, shadow: false });
   }
-  for (const place of windows) windowFrame(kit, root, [place.x, place.y, z + 0.04], 0, place);
-  windowFrame(kit, root, [x + 0.04, side.y, 0.4], LEFT, side);
+  for (const place of windows) windowFrame(kit, root, [place.x, place.y, z + 0.04], 0, place, teal);
+  windowFrame(kit, root, [x + 0.04, side.y, 0.4], LEFT, side, teal);
   roof(kit, root, W, D, H);
 
   // Front door: opens by itself as you walk up.
-  const pivot = group(root, [-0.75, 0.02, z + 0.04]);
-  for (const place of [-0.78, 0.78]) box(root, [0.1, 2.42, 0.26], kit.walnut, [place, 1.21, z + 0.06]);
-  box(root, [1.7, 0.1, 0.26], kit.walnut, [0, 2.38, z + 0.06]);
-  box(pivot, [1.48, 2.3, 0.06], kit.walnut, [0.75, 1.16, 0], { round: 0.015 });
-  for (const face of [-1, 1]) {
-    for (let strip = 0; strip < 6; strip += 1) box(pivot, [0.2, 2.2, 0.012], kit.oak, [0.17 + strip * 0.232, 1.16, face * 0.034], { round: 0.004 });
-    rod(pivot, [0.016, 0.016, 1.1], kit.black, [1.34, 1.15, face * 0.1]);
-    for (const y of [0.7, 1.6]) rod(pivot, [0.01, 0.01, 0.07], kit.black, [1.34, y, face * 0.065], { rotate: [Math.PI / 2, 0, 0] });
+  const pivot = moves(group(root, [-0.75, 0.02, z + 0.04]));
+  for (const place of [-0.8, 0.8]) {
+    box(root, [0.14, 2.42, 0.28], kit.walnut, [place, 1.21, z + 0.06]);
+    for (const face of [-1, 1]) for (const y of [0.35, 1.2, 2.05]) rosette(kit, root, 0.045, [place, y, z + 0.06 + face * 0.146], face < 0 ? Math.PI : 0);
   }
-  rug(kit, root, [1.3, 0.75], [0, 0.03, z - 0.75], { pile: kit.woven('#8a7a63'), trim: kit.woven('#4d4336') });
+  box(root, [1.78, 0.16, 0.28], kit.walnut, [0, 2.41, z + 0.06]);
+  carvedDoor(kit, pivot);
   const entry = { shut: [-0.75, 0.75, z - 0.1, z + 0.2] };
-  plate(root, '3D', [0.34, 0.17], [1.2, 1.75, z + T + 0.012], { back: '#23272c', ink: '#ffe2a8', glow: night ? 0.8 : 0.25 });
-  for (const place of [-1.15, 1.15]) {
-    rod(root, [0.05, 0.05, 0.22], kit.warm, [place, 2.1, z + T + 0.09], { shadow: false });
-    rod(root, [0.06, 0.06, 0.03], kit.black, [place, 2.22, z + T + 0.09], { shadow: false });
-  }
+  plate(root, '3D', [0.34, 0.17], [1.22, 1.5, z + T + 0.03], { back: '#5a2418', ink: '#ffdf9e', glow: night ? 0.7 : 0.2 });
+  porch(kit, root, z + T);
 
   let outside = true;
   acts.push({ object: pivot, label: 'Go inside', stand: at(0, 2.6), look: at(0, -z, 1.45), reach: 24, run: { type: 'none' }, enabled: () => outside });
 
   // Inside
-  rug(kit, root, [3.4, 2.4], [2.6, 0.03, 0.5]);
+  dhurrie(kit, root, [2.5, 3.4], [2.6, 0.03, 0.5], '#a3432f', LEFT);
+  walkway(kit, root, [1.9, 8.2], [0, 0.024, 0.05]);
   sofa(kit, root, [4.35, 0.02, 0.5], RIGHT);
   table(kit, root, [2.75, 0.04, 0.5]);
   kit.put(root, 'chair', [2.1, 0.04, 2.35], { size: 0.92, turn: 2.5 });
   grounded(kit, root, [1.4, 1.4], [2.1, 0.022, 2.35]);
   soften(kit, root, W, D, H);
+  const swing = jhoola(kit, root, [-2.95, 0.02, 1.75], H - 0.18);
   for (const place of windows) curtain(kit, root, 2.7, 2.5, [place.x, 2.72, z - 0.13], 0);
   curtain(kit, root, 3.7, 2.5, [x - 0.13, 2.72, 0.4], LEFT);
-  // Slatted walnut either side of the vault, lit along its edges
+  // A tall lamp burns in a carved niche on each side of the strongroom
   for (const side of [-1, 1]) {
-    fluted(root, 0.95, H - 0.2, kit.walnut, [side * 2.02, H / 2, -z + 0.04]);
-    for (const edge of [-1, 1]) {
-      box(root, [0.03, H - 0.2, 0.075], kit.walnut, [side * 2.02 + edge * 0.49, H / 2, -z + 0.037], { round: 0.004 });
-      box(root, [0.008, H - 0.24, 0.012], kit.warm, [side * 2.02 + edge * 0.512, H / 2, -z + 0.02], { round: 0, shadow: false });
-    }
-    pool(kit, root, [1.6, 2], [side * 2.02, H - 0.05, -z + 0.06]);
+    const niche = group(root, [side * 2.06, 0.02, -z]);
+    box(niche, [0.86, 2.5, 0.01], kit.wall('#a34b34'), [0, 1.25, 0.008], { round: 0, shadow: false });
+    for (const edge of [-1, 1]) box(niche, [0.04, 2.7, 0.24], kit.walnut, [edge * 0.47, 1.35, 0.12], { round: 0.006 });
+    mehrab(kit, niche, [0.98, 2.7], [0, 0, 0.25], { border: 0.09, crown: 0.24, depth: 0.045, spring: 0.72, lobes: 5 });
+    box(niche, [0.9, 0.05, 0.28], kit.stone, [0, 0.025, 0.14], { round: 0.008 });
+    samai(kit, niche, [0, 0.05, 0.19], { size: 1.18 });
+    halo(kit, niche, 1.05, [0, 1.2, 0.02]);
   }
-  kit.put(root, 'bust', [-4.35, 1.02, -z + 0.4], { size: 0.95, turn: 0.5 });
-  box(root, [0.34, 1, 0.34], kit.limewash, [-4.35, 0.52, -z + 0.4], { round: 0.01 });
-  grounded(kit, root, [0.9, 0.9], [-4.35, 0.022, -z + 0.4]);
+  matkas(kit, root, [-4.4, 0.02, -z + 0.42], { size: 1.15 });
+  grounded(kit, root, [1, 1], [-4.4, 0.022, -z + 0.42]);
   plant(kit, root, [-4.4, 0.02, 3.8], 1.35);
+  box(root, [0.62, 0.1, 0.62], kit.stone, [-1.32, 0.07, 3.85], { round: 0.015 });
+  urli(kit, root, [-1.32, 0.12, 3.85], 1.15);
   plant(kit, root, [4.4, 0.02, 2.75], 1.15);
-  for (const place of [-1.6, 2.7]) pendant(kit, root, [place, H, 0.45], 1.05);
-  painting(kit, root, [-3.4, 1.78, -z + 0.002], 0, 'bouquet', 0.86);
-  painting(kit, root, [-x + 0.002, 1.72, 2.75], LEFT, 'park', 1.7);
+  pendant(kit, root, [0, H, 0.45], 1.05, { floor: null, reach: 2.6 });
+  painting(kit, root, [-3.4, 1.78, -z + 0.002], 0, 'procession', 0.86);
+  painting(kit, root, [-x + 0.002, 1.72, 2.75], LEFT, 'cows', 1.45);
   sideboard(kit, root, [3.4, 0.02, -z + 0.27]);
 
   const vault = vaultDoor(kit, root, [0, 1.42, -z + 0.02]);
+  toran(kit, root, 1.44, [0, 2.36, z - 0.1], { turn: Math.PI, swags: 3, drop: 0.09, strands: 0.3, size: 0.02 });
   box(root, [2.6, 0.06, 0.9], kit.stone, [0, 0.04, -z + 0.42], { round: 0.02 });
   acts.push({ object: vault.door, label: 'Open the vault', stand: at(0, -1.7), look: at(0, -z, 1.42), reach: 8, enabled: () => !outside, run: { type: 'vault' }, door: vault.door, leaf: vault.leaf, swing: vault.swing, slow: 3, round: true, from: 'vault' });
   const drive = folderDoor(kit, root, 'Drive', [-x, 0.02, -0.6], LEFT, { look: identityOf(null) });
   acts.push({ object: drive.door, label: 'Open Drive', stand: at(-3.2, -0.6), look: at(-x, -0.6, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, door: drive.door, leaf: drive.leaf, swing: drive.swing, hide: [annex], from: 'drive' });
 
   // Light
-  root.add(new THREE.HemisphereLight(night ? '#7f95c9' : '#dfebff', night ? '#2b2a35' : '#e2d9c9', night ? 0.55 : 1.35));
-  const sun = light(root, 'DirectionalLight', night ? '#a9c0ff' : '#fff0d2', night ? 0.9 : 3.6, [9, 13.5, 13]);
+  root.add(new THREE.HemisphereLight(night ? '#7f95c9' : '#dfebff', night ? '#2b2a35' : '#e2d9c9', night ? 0.5 : 1.05));
+  const sun = light(root, 'DirectionalLight', night ? '#a9c0ff' : '#fff0d2', night ? 0.9 : 3.4, [9, 13.5, 13]);
   sun.target.position.set(0, 0, 1);
   root.add(sun.target);
   shadows(sun, [-14, 14, -12, 13, 45], 3072);
-  light(root, 'PointLight', night ? '#ffd9a0' : '#ffeed8', night ? 13 : 4.5, [-1.6, 2, 0.4], 11);
-  light(root, 'PointLight', night ? '#ffd9a0' : '#ffeed8', night ? 13 : 4.5, [1.8, 2, 0.4], 11);
-  light(root, 'PointLight', '#cfe2ff', 5, [0, 1.8, -z + 1.5], 5);
-  if (night) light(root, 'PointLight', '#ffcf8c', 12, [0, 2.1, z + 1.5], 9);
+  light(root, 'PointLight', night ? '#ffd39a' : '#ffe9cc', night ? 17 : 6, [0, 1.95, 0.45], 14);
+  light(root, 'PointLight', '#ffc27a', night ? 3.4 : 2.4, [0, 1.15, -z + 1.5], 5);
+  if (night) light(root, 'PointLight', '#ffc27a', 11, [0, 2, z + 1.3], 9);
 
   const within = (px, pz) => Math.abs(px) < x && Math.abs(pz) < z;
   let open = 0;
@@ -165,7 +169,7 @@ export function buildHome(kit) {
     air: night ? 'night' : 'day',
     airAt: (spot) => (within(spot.x, spot.z) ? 'room' : night ? 'night' : 'day'),
     surface(px, pz) {
-      if (within(px, pz)) return Math.abs(px - 2.6) < 1.7 && Math.abs(pz - 0.5) < 1.2 ? 'rug' : 'wood';
+      if (within(px, pz)) return Math.abs(px - 2.6) < 1.7 && Math.abs(pz - 0.5) < 1.25 ? 'rug' : Math.abs(px) < 0.95 ? 'stone' : 'wood';
       return Math.abs(px) < 0.85 && pz < 16 ? 'stone' : 'grass';
     },
     /** Far enough back to see the whole house from the garden, close behind you indoors. */
@@ -179,31 +183,32 @@ export function buildHome(kit) {
     blocks: [
       [-x - 2.5, -0.75, z - 0.12, z + 0.22], [0.75, x + 0.2, z - 0.12, z + 0.22],
       [-x - 2.5, -x, -z, z], [x, x + 0.25, -z, z],
-      [3.85, 4.9, -0.75, 1.75], [2.25, 3.25, 0, 1], [2.5, 4.3, -z, -z + 0.5], [1.65, 2.6, 1.9, 2.8], [-4.6, -4.1, -z, -z + 0.65], [-4.75, -4.05, 3.45, 4.2],
+      [3.85, 4.9, -0.75, 1.75], [2.25, 3.25, 0, 1], [2.5, 4.3, -z, -z + 0.5], [1.65, 2.6, 1.9, 2.8], [-4.75, -4.05, -z, -z + 0.75], [-3.75, -2.15, 1.38, 2.12], [-1.68, -0.96, 3.5, 4.2], [-2.6, -1.52, -z, -z + 0.32], [1.52, 2.6, -z, -z + 0.32], [-4.75, -4.05, 3.45, 4.2],
       // Out in the garden: the flower beds, the bench, the lamp and the nearer trees
-      [-7.5, -1.2, z, 5.85], [1.2, 5.4, z, 5.85], [3.9, 5.3, 7.7, 8.7], [-2.3, -1.9, 14.5, 14.9], [-9, -8.2, 9, 9.8], [8.5, 9.5, 5.9, 6.9], [11.1, 11.9, 11.8, 12.6],
+      [-7.5, -1.2, z, 6.3], [1.2, 5.4, z, 5.85], [1.2, 1.85, 5.85, 6.3], [-3.45, -2.35, 8.4, 9.5], [3.9, 5.3, 7.7, 8.7], [-9, -8.2, 9, 9.8], [8.5, 9.5, 5.9, 6.9], [11.1, 11.9, 11.8, 12.6],
     ],
     /** Going in or out always leads through the front door. */
     route: (from, to) => (from.z > z === to.z > z ? [to] : [at(0, from.z > z ? z + 1.3 : z - 1.1), at(0, from.z > z ? z - 1.1 : z + 1.3), to]),
     spawns: { start: facing(at(1.1, 14.5), at(0, 0, 2.1)), vault: facing(at(0, -2), at(0, 4)), drive: facing(at(-3.4, -0.6), at(4, 0)) },
     view: (spot) => follow.forEach((move) => move(spot)),
-    tick(delta, _time, eye) {
+    tick(delta, time, eye) {
       outside = eye.z > z;
       const near = Math.hypot(eye.x, eye.z - z) < 3.4 ? 1 : 0;
       open += (near - open) * Math.min(1, delta * 4);
       pivot.rotation.y = open * 1.65;
+      swing.rotation.x = Math.sin(time * 1.35) * 0.022; // never quite still
       this.gate = open < 0.55 ? entry.shut : null;
       return Math.abs(near - open) > 0.01;
     },
   };
 }
 
-function windowFrame(kit, parent, place, turn, { width, height }) {
+function windowFrame(kit, parent, place, turn, { width, height }, paint) {
   const frame = group(parent, place, turn);
-  for (const side of [-1, 1]) box(frame, [0.06, height + 0.06, 0.24], kit.white, [(side * width) / 2, height / 2, 0]);
-  for (const y of [0, height]) box(frame, [width + 0.1, 0.06, 0.26], kit.white, [0, y, 0]);
-  box(frame, [0.035, height, 0.05], kit.white, [0, height / 2, 0]);
-  box(frame, [width, 0.035, 0.05], kit.white, [0, height * 0.62, 0]);
+  for (const side of [-1, 1]) box(frame, [0.06, height + 0.06, 0.24], paint, [(side * width) / 2, height / 2, 0]);
+  for (const y of [0, height]) box(frame, [width + 0.1, 0.06, 0.26], paint, [0, y, 0]);
+  box(frame, [0.035, height, 0.05], paint, [0, height / 2, 0]);
+  box(frame, [width, 0.035, 0.05], paint, [0, height * 0.62, 0]);
   seeThrough(add(frame, new THREE.PlaneGeometry(width, height), kit.glass, [0, height / 2, 0.01]));
 }
 
@@ -215,17 +220,94 @@ function roof(kit, root, W, D, H) {
   const slope = Math.hypot(span, rise);
   const tilt = Math.atan2(rise, span);
   for (const side of [-1, 1]) {
-    const slab = group(root, [middle + (side * span) / 2, H + 0.12 + rise / 2, 0]);
-    slab.rotation.z = -side * tilt;
-    box(slab, [slope + 0.05, 0.14, D + 1.5], kit.roof, [0, 0, 0], { round: 0.02 });
-    for (let seam = -5; seam <= 5; seam += 1) box(slab, [slope, 0.05, 0.035], kit.roof, [0, 0.09, seam * 0.95], { round: 0 });
-    box(slab, [slope + 0.08, 0.2, 0.08], kit.walnut, [0, -0.01, D / 2 + 0.78], { round: 0.01 });
+    // Rows run down from the ridge on both sides
+    const slab = group(root, [middle + (side * span) / 2, H + 0.12 + rise / 2, 0], side < 0 ? Math.PI : 0);
+    const lean = group(slab);
+    lean.rotation.z = -tilt;
+    box(lean, [slope + 0.05, 0.1, D + 1.5], kit.walnut, [0, -0.02, 0], { round: 0.02 });
+    tiles(kit, lean, [slope + 0.12, D + 1.6], [0.03, 0.03, 0]);
+    box(lean, [slope + 0.1, 0.24, 0.07], kit.walnut, [0, -0.02, side * (D / 2 + 0.8)], { round: 0.012 });
   }
+  const ridge = [middle, H + 0.12 + rise + 0.07];
+  rod(root, [0.13, 0.13, D + 1.62, 24], kit.terracotta, [ridge[0], ridge[1], 0], { rotate: [Math.PI / 2, 0, 0] });
+  turned(root, FINIAL, kit.brass, [ridge[0], ridge[1] + 0.1, D / 2 + 0.7]);
   const gable = new THREE.Shape();
   gable.moveTo(-span + over, 0).lineTo(span - over, 0).lineTo(0, rise - 0.12).closePath();
-  for (const place of [D / 2 + 0.1, -D / 2 - 0.2]) add(root, new THREE.ExtrudeGeometry(gable, { depth: 0.08, bevelEnabled: false }), kit.cladding, [middle, H + 0.08, place]);
-  box(root, [0.8, 1.7, 0.8], kit.stone, [2.6, H + 1.6, -1.8]);
-  box(root, [0.94, 0.12, 0.94], kit.roof, [2.6, H + 2.48, -1.8]);
+  for (const place of [D / 2 + 0.1, -D / 2 - 0.2]) add(root, new THREE.ExtrudeGeometry(gable, { depth: 0.08, bevelEnabled: false }), kit.wall('#e2b87e'), [middle, H + 0.08, place]);
+  // A pierced screen lets the loft breathe
+  box(root, [1.5, 0.7, 0.02], kit.black, [middle, H + 0.62, D / 2 + 0.19], { round: 0 });
+  jaali(root, [1.44, 0.64], [middle, H + 0.62, D / 2 + 0.22], kit.wall('#efe0c4'), { cell: 0.16 });
+}
+
+/** The little brass pot that crowns a roof. */
+const FINIAL = [[0.09, 0], [0.1, 0.03], [0.05, 0.07], [0.11, 0.15], [0.12, 0.2], [0.05, 0.27], [0.065, 0.31], [0.03, 0.35], [0.035, 0.4], [0.008, 0.5], [0, 0.56]];
+
+/** Teak, in raised panels with brass studs along every rail. It hangs from its left edge. */
+function carvedDoor(kit, pivot) {
+  box(pivot, [1.48, 2.3, 0.05], kit.walnut, [0.75, 1.16, 0], { round: 0.012 });
+  const studs = [];
+  for (const face of [-1, 1]) {
+    const turn = face < 0 ? Math.PI : 0;
+    for (const column of [0, 1]) {
+      const x = 0.4 + column * 0.7;
+      for (const [y, height] of [[0.42, 0.56], [1.16, 0.7], [1.9, 0.56]]) {
+        box(pivot, [0.54, height, 0.03], kit.walnut, [x, y, face * 0.03], { round: 0.014 });
+        box(pivot, [0.42, height - 0.12, 0.03], kit.walnut, [x, y, face * 0.042], { round: 0.014 });
+        rosette(kit, pivot, 0.095, [x, y, face * 0.06], turn);
+      }
+    }
+    for (const y of [0.08, 0.755, 1.565, 2.235]) for (let stud = 0; stud < 9; stud += 1) studs.push([0.13 + stud * 0.155, y, face * 0.028]);
+    box(pivot, [0.05, 2.26, 0.02], kit.brass, [0.75, 1.16, face * 0.03], { round: 0.006 });
+    rosette(kit, pivot, 0.06, [0.88, 1.16, face * 0.058], turn);
+    ring(pivot, [0.075, 0.01], kit.brass, [0.88, 1.08, face * 0.085], { rotate: [face * 0.14, 0, 0] });
+  }
+  const domes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.019, 12, 8), kit.brass, studs.length);
+  studs.forEach((spot, index) => domes.setMatrixAt(index, new THREE.Matrix4().makeTranslation(...spot)));
+  pivot.add(domes);
+}
+
+/** Two turned pillars and a tiled roof over the front door, dressed to welcome someone. */
+function porch(kit, root, wallZ) {
+  const [half, front] = [1.6, wallZ + 1.45];
+  box(root, [3.7, 0.09, 1.72], kit.stone, [0, 0.025, wallZ + 0.88], { round: 0.02 }).userData.floor = true;
+  rangoli(root, 0.6, [0, 0.074, wallZ + 0.85]);
+  for (const side of [-1, 1]) {
+    pillar(kit, root, [side * half, 0.05, front], 2.55);
+    box(root, [0.11, 0.14, 1.5], kit.walnut, [side * half, 2.68, wallZ + 0.72], { round: 0.01 });
+    bell(kit, root, [side * 1.18, 2.52, front], 0.16, 1.15);
+    kit.put(root, 'diya', [side * 1.24, 1.92, wallZ + 0.2], { size: 1.25 });
+    box(root, [0.02, 0.02, 0.24], kit.brass, [side * 1.24, 2.4, wallZ + 0.1], { round: 0.004 });
+    halo(kit, root, 0.8, [side * 1.24, 2, wallZ + 0.026]);
+    clayLamp(kit, root, [side * 0.72, 0.07, wallZ + 1.5], 1.5);
+  }
+  box(root, [3.6, 0.18, 0.16], kit.walnut, [0, 2.61, front], { round: 0.012 });
+  for (let flower = -3; flower <= 3; flower += 1) rosette(kit, root, 0.05, [flower * 0.44, 2.61, front + 0.082]);
+  toran(kit, root, 2.8, [0, 2.52, front + 0.03], { swags: 6, drop: 0.12, strands: 0.46 });
+  const lean = group(root, [0, 2.98, wallZ + 0.92], RIGHT);
+  const slope = group(lean);
+  slope.rotation.z = -0.24;
+  box(slope, [2.02, 0.05, 3.9], kit.walnut, [0, -0.03, 0], { round: 0.01 });
+  tiles(kit, slope, [2.06, 3.96], [0, 0, 0]);
+}
+
+/** Patterned tiles set into the wooden floor, with a dark border. */
+function walkway(kit, root, [width, length], [px, y, pz]) {
+  floor(root, width, length, kit.tile(), [px, y, pz]);
+  const edge = kit.wall('#5d2a20');
+  for (const side of [-1, 1]) {
+    box(root, [0.09, 0.012, length + 0.18], edge, [px + side * (width / 2 + 0.045), y - 0.004, pz], { round: 0.002, shadow: false });
+    box(root, [width, 0.012, 0.09], edge, [px, y - 0.004, pz + side * (length / 2 + 0.045)], { round: 0.002, shadow: false });
+  }
+}
+
+/** A flat-woven cotton rug with a fringe at each end. It runs along z unless it is turned. */
+function dhurrie(kit, root, [width, length], place, color, turn = 0) {
+  const body = group(root, place, turn);
+  floor(body, width, length, kit.dhurrie(color, width), [0, 0.008, 0]);
+  const threads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.008, 0.004, 0.075), kit.linen, Math.floor(width / 0.022) * 2);
+  const spot = new THREE.Matrix4();
+  for (let index = 0; index < threads.count; index += 1) threads.setMatrixAt(index, spot.makeTranslation(-width / 2 + (index >> 1) * 0.022 + 0.01, 0.004, (index % 2 ? 1 : -1) * (length / 2 + 0.034)));
+  body.add(seeThrough(threads));
 }
 
 /** A low fluted cabinet under an arched mirror, dressed with a few finds. */
@@ -234,11 +316,11 @@ function sideboard(kit, root, place) {
   kit.put(body, 'cabinet', [0, 0, 0], { size: 0.72 });
   const top = 0.49;
   kit.put(body, 'mirror', [0, 1.3, -0.235], { size: 1.5 });
-  kit.put(body, 'vase-wide', [-0.62, top, 0.02], { size: 0.95 });
-  kit.put(body, 'vase-tall', [-0.4, top, -0.04], { size: 0.8 });
+  kit.put(body, 'ewer', [-0.66, top, 0], { size: 0.75 });
+  kit.put(body, 'lota', [-0.42, top, 0.05], { size: 1.1 });
   kit.put(body, 'clock', [0.02, top, 0], { size: 0.95 });
   kit.put(body, 'books', [0.32, top, -0.02], { size: 0.72 });
-  kit.put(body, 'vase-brass', [0.76, top, 0.05], { size: 0.4 });
+  kit.put(body, 'pottery', [0.74, top, 0.02], { size: 0.62 });
   grounded(kit, body, [2.3, 0.9], [0, 0.006, 0.05]);
 }
 
@@ -332,7 +414,6 @@ function flagstone(next, radius) {
 
 /** Returns what has to move with the person looking. */
 function garden(kit, root) {
-  const { night } = kit;
   const next = random(17);
   const between = (low, high) => low + next() * (high - low);
 
@@ -356,17 +437,17 @@ function garden(kit, root) {
   ground.receiveShadow = true;
 
   for (let step = 0; step < 10; step += 1) {
+    if (step === 0) continue; // the porch is here
     const stone = walkable(add(root, flagstone(next, between(0.5, 0.58)), kit.stone, [Math.sin(step * 0.9) * 0.2, 0, 5.55 + step * 1.16], { rotate: [0, between(-0.3, 0.3), 0] }));
     stone.receiveShadow = true;
   }
-  for (let post = 0; post < 5; post += 1) {
+  // Lamps on stone posts, as on the way up to a temple
+  for (let post = 0; post < 4; post += 1) {
     for (const side of [-1, 1]) {
-      const lamp = group(root, [side * 1.35, 0, 6.6 + post * 2.1]);
-      rod(lamp, [0.022, 0.026, 0.5], kit.black, [0, 0.25, 0]);
-      rod(lamp, [0.045, 0.045, 0.11], kit.warm, [0, 0.54, 0], { shadow: false });
-      for (let bar = 0; bar < 4; bar += 1) rod(lamp, [0.004, 0.004, 0.12, 6], kit.black, [Math.cos(bar * 1.571) * 0.048, 0.54, Math.sin(bar * 1.571) * 0.048], { shadow: false });
-      rod(lamp, [0.055, 0.055, 0.014], kit.black, [0, 0.48, 0]);
-      rod(lamp, [0.012, 0.08, 0.05], kit.black, [0, 0.62, 0]);
+      const lamp = [side * 1.4, 0, 7.6 + post * 2.4];
+      turned(root, [[0.11, 0], [0.11, 0.05], [0.07, 0.08], [0.05, 0.14], [0.055, 0.34], [0.045, 0.4], [0.085, 0.46], [0.09, 0.49], [0, 0.49]], kit.stone, lamp, 20);
+      clayLamp(kit, root, [lamp[0], 0.49, lamp[2]], 1.5);
+      halo(kit, root, 0.85, [lamp[0], 0.035, lamp[2]], [-Math.PI / 2, 0, 0]);
     }
   }
 
@@ -390,7 +471,7 @@ function garden(kit, root) {
 
   // A lawn that wants mowing, thickest where you walk
   const small = matchMedia('(pointer: coarse)').matches ? 0.5 : 1;
-  const free = (x, z) => !((x > -7.9 && x < 5.6 && z < 5.95) || (Math.abs(x) < 0.85 && z > 4 && z < 16.6) || (x < 0 && Math.abs(z + 0.6) < 1.2));
+  const free = (x, z) => !((x > -7.9 && x < 5.6 && z < 5.95) || (Math.abs(x) < 2.1 && z < 6.5) || Math.hypot(x + 2.9, z - 8.95) < 0.75 || (Math.abs(x) < 0.85 && z > 4 && z < 16.6) || (x < 0 && Math.abs(z + 0.6) < 1.2));
   const sow = (count, picks, [low, high], reach) => {
     // Three beds, so the ones behind you need not be drawn
     const beds = [[], [], []];
@@ -405,32 +486,31 @@ function garden(kit, root) {
     }
     for (const bed of beds) if (bed.length) kit.scatter(root, 'grass', bed);
   };
-  sow(6500, ['tiny_a', 'tiny_e', 'tiny_f'], [0.9, 1.7], 13);
-  sow(1100, ['small_a', 'small_b'], [0.7, 1.2], 11);
+  sow(5200, ['tiny_a', 'tiny_e', 'tiny_f'], [0.9, 1.7], 13);
+  sow(900, ['small_a', 'small_b'], [0.7, 1.2], 11);
   sow(420, ['tall_a', 'tall_c'], [0.5, 0.95], 13);
   sow(110, ['mid_b'], [0.8, 1.2], 9);
   kit.scatter(root, 'gazania', Array.from({ length: 46 * small }, () => ({ x: (next() > 0.5 ? 1 : -1) * between(1.7, 9), y: -0.01, z: between(6.4, 16), turn: turn(), size: between(0.7, 1.1), pick: `gazania_${'cdgf'[Math.floor(next() * 4)]}` })));
 
-  // A picket fence with a gate-wide gap, a letterbox and somewhere to sit
-  const pickets = [];
-  for (let picket = 0; picket < 74; picket += 1) for (const side of [-1, 1]) pickets.push([side * (1.75 + picket * 0.15), 0.44, 16.62]);
-  const board = new THREE.Shape();
-  board.moveTo(-0.036, -0.4).lineTo(0.036, -0.4).lineTo(0.036, 0.36).lineTo(0, 0.42).lineTo(-0.036, 0.36).closePath();
-  const fence = new THREE.InstancedMesh(new THREE.ExtrudeGeometry(board, { depth: 0.014, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 1 }), kit.white, pickets.length);
-  pickets.forEach((spot, index) => fence.setMatrixAt(index, new THREE.Matrix4().makeTranslation(...spot)));
-  fence.castShadow = fence.receiveShadow = true;
-  root.add(seeThrough(fence));
+  // A low lime-washed wall with pierced screens, and a pot of plenty on each gatepost
+  const lime = kit.wall('#e2b87e');
+  const coping = kit.wall('#a34b34');
   for (const side of [-1, 1]) {
-    for (const y of [0.24, 0.66]) box(root, [11.1, 0.07, 0.03], kit.white, [side * 7.2, y, 16.6], { round: 0.006 });
-    for (let post = 0; post < 6; post += 1) {
-      box(root, [0.1, 1, 0.1], kit.white, [side * (1.66 + post * 2.22), 0.48, 16.57], { round: 0.012 });
-      box(root, [0.14, 0.03, 0.14], kit.white, [side * (1.66 + post * 2.22), 0.99, 16.57], { round: 0.01 });
+    for (let bay = 0; bay < 5; bay += 1) {
+      const middle = side * (1.93 + 1.08 + bay * 2.2);
+      box(root, [1.96, 0.26, 0.16], lime, [middle, 0.13, 16.6], { round: 0.01 });
+      jaali(root, [1.84, 0.34], [middle, 0.46, 16.6], lime, { cell: 0.17, depth: 0.07 });
+      box(root, [1.96, 0.07, 0.24], coping, [middle, 0.71, 16.6], { round: 0.02 });
+      box(root, [0.24, 0.8, 0.24], lime, [side * (4.11 + bay * 2.2), 0.4, 16.6], { round: 0.014 });
+      box(root, [0.3, 0.06, 0.3], coping, [side * (4.11 + bay * 2.2), 0.82, 16.6], { round: 0.014 });
     }
+    box(root, [0.42, 1.12, 0.42], lime, [side * 1.72, 0.56, 16.6], { round: 0.016 });
+    box(root, [0.54, 0.09, 0.54], coping, [side * 1.72, 1.16, 16.6], { round: 0.02 });
+    kalash(kit, root, [side * 1.72, 1.2, 16.6], { size: 1.35 });
   }
   letterbox(kit, root, [2.3, 0, 15.9], -0.35);
+  tulsi(kit, root, [-2.9, 0, 8.95]);
   kit.put(root, 'bench', [4.6, 0, 8.2], { turn: -0.35 });
-  kit.put(root, 'streetlamp', [-2.1, 0, 14.7], { size: 0.72, turn: 0.4 });
-  if (night) light(root, 'PointLight', '#ffd08a', 14, [-2.1, 2.55, 14.7], 9);
 
   const view = trees(kit, root, [
     { kind: 'ash', x: -8.6, z: 9.4, size: 1.35 }, { kind: 'oak', x: 9, z: 6.4, size: 1.55 }, { kind: 'oak', x: -12.8, z: 3.4, size: 1.7 },
@@ -444,7 +524,7 @@ function letterbox(kit, root, place, turn) {
   const mail = group(root, place, turn);
   box(mail, [0.09, 1.05, 0.09], kit.walnut, [0, 0.5, 0], { round: 0.008 });
   box(mail, [0.2, 0.03, 0.44], kit.walnut, [0, 1.04, 0], { round: 0.006 });
-  const paint = kit.paint('#3d464f');
+  const paint = kit.paint('#8c2f28');
   const outline = new THREE.Shape();
   outline.moveTo(-0.1, 0).lineTo(-0.1, 0.12).absarc(0, 0.12, 0.1, Math.PI, 0, true).lineTo(0.1, 0).closePath();
   add(mail, new THREE.ExtrudeGeometry(outline, { depth: 0.42, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 24 }), paint, [0, 1.06, -0.21]);
@@ -488,30 +568,29 @@ export function buildVault(kit, items, types) {
   const [W, H] = [6.6, 3.1];
   const rows = Math.max(1, Math.ceil(closets.length / 2));
   const L = Math.max(8, rows * 2.3 + 4.6);
-  shell(kit, root, W, L, H, { floor: kit.polished, wall: kit.graphite }, { start: [{ x: 0, y: 1.42, radius: 1.24 }] });
-  const lid = add(root, new THREE.PlaneGeometry(W, L), kit.graphite, [0, H, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
+  shell(kit, root, W, L, H, { floor: kit.oxide, wall: kit.wall('#e3cda6') }, { start: [{ x: 0, y: 1.42, radius: 1.24 }] });
+  const lid = add(root, sheet(W, L), kit.ceiling, [0, H, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
   lid.receiveShadow = false;
 
-  // Steel ribs and light strips
-  for (let rib = 0; rib <= Math.floor(L / 1.15); rib += 1) {
-    const z = -L / 2 + rib * 1.15;
-    for (const side of [-1, 1]) box(root, [0.06, H, 0.09], kit.dark, [side * (W / 2 - 0.03), H / 2, z], { round: 0.01 });
-    box(root, [W, 0.07, 0.09], kit.dark, [0, H - 0.035, z], { round: 0.01, shadow: false });
+  // Teak posts and beams between the closets, with a lamp hung from every second one
+  const beams = Array.from({ length: Math.floor((L - 2.8) / 2.3) + 1 }, (_, index) => L / 2 - 2.55 - index * 2.3);
+  for (const [index, z] of beams.entries()) {
+    box(root, [W, 0.18, 0.16], kit.walnut, [0, H - 0.09, z], { round: 0.012, shadow: false });
+    for (const side of [-1, 1]) {
+      box(root, [0.12, H - 0.18, 0.16], kit.walnut, [side * (W / 2 - 0.06), (H - 0.18) / 2, z], { round: 0.012 });
+      rosette(kit, root, 0.06, [side * (W / 2 - 0.125), 2.62, z], side < 0 ? LEFT : RIGHT);
+    }
+    if (index % 2 === 0) pendant(kit, root, [0, H - 0.18, z], 0.68, { reach: 2.3, floor: 0.034 });
   }
-  for (const side of [-1, 1]) {
-    box(root, [0.05, 0.03, L - 0.2], kit.cool, [side * 1.1, H - 0.02, 0], { shadow: false, round: 0 });
-    box(root, [0.02, 0.03, L - 0.2], kit.warm, [side * (W / 2 - 0.02), 0.06, 0], { shadow: false, round: 0 });
-  }
-  box(root, [2.1, 0.012, L - 1.6], kit.linen, [0, 0.008, 0], { round: 0.005 });
+  dhurrie(kit, root, [1.7, L - 2], [0, 0.006, 0], '#1f6466');
 
   soften(kit, root, W, L, H);
 
   // Way back
   const exit = group(root, [0, 1.42, L / 2 - 0.02], Math.PI);
   const glow = group(exit);
-  ring(exit, [1.3, 0.12], kit.steel);
-  add(glow, new THREE.CylinderGeometry(1.2, 1.2, 1.2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#8d949c', metalness: 0.8, roughness: 0.4, side: THREE.BackSide }), [0, 0, -0.6], { rotate: [Math.PI / 2, 0, 0], shadow: false });
-  add(glow, new THREE.CircleGeometry(1.2, 48), kit.warm, [0, 0, -1.15], { shadow: false });
+  roundFrame(kit, exit, 1.19);
+  mandalaLeaf(kit, glow);
   acts.push({ object: exit, label: 'Leave the vault', stand: at(0, L / 2 - 1.2), look: at(0, L / 2, 1.42), run: { type: 'home', from: 'vault' }, door: exit, hide: [glow], round: true, from: 'start' });
 
   closets.forEach((entry, index) => {
@@ -551,7 +630,6 @@ export function buildVault(kit, items, types) {
   depositBoxes(kit, bank, lower, [W, H]);
   box(bank, [W, base - 0.02, 0.12], kit.walnut, [0, base / 2 - 0.01, 0.04], { round: 0.006 });
   box(bank, [W, 0.1, 0.13], kit.walnut, [0, base + row * 10 + 0.06, 0.045], { round: 0.008 });
-  box(bank, [W - 0.2, 0.012, 0.02], kit.warm, [0, base + row * 10 + 0.004, 0.09], { round: 0, shadow: false });
   for (const side of [-1, 1]) box(bank, [0.09, row * 10, 0.12], kit.walnut, [side * 1.365, base + row * 5, 0.04], { round: 0.008 });
 
   // Ones that need a new password come first, then favourites, then whatever changed last
@@ -562,7 +640,7 @@ export function buildVault(kit, items, types) {
     const [x, y] = [((index % 3) - 1) * 0.87, 1.87 - Math.floor(index / 3) * 0.415];
     const item = chosen[index];
     if (!item) {
-      box(bank, [0.846, 0.39, 0.05], kit.steel, [x, y, 0.03], { round: 0.007 });
+      box(bank, [0.846, 0.39, 0.05], kit.bronze, [x, y, 0.03], { round: 0.007 });
       continue;
     }
     const spot = namedBox(kit, bank, item, types[item.type]?.label || 'Other', health.get(item.id), [x, y, 0], [0.87, 0.415]);
@@ -579,17 +657,17 @@ export function buildVault(kit, items, types) {
   plate(screen, items.length ? `${items.length} ${items.length > 1 ? 'things' : 'thing'} kept safe` : 'Your vault is empty', [2.4, 0.26], [0, 0.12, 0.027], { ...face, ink: '#f4ead8' });
   plate(screen, items.length ? problems || 'Every password is strong and used once' : 'Press Add to keep the first thing here', [2.4, 0.17], [0, -0.14, 0.027], { ...face, ink: problems ? '#ffc266' : '#86dfa8' });
 
-  root.add(new THREE.HemisphereLight('#e2e8f2', '#6b5f52', 1.7));
-  const top = light(root, 'DirectionalLight', '#eef4ff', 1.5, [1.5, 9, 3]);
+  root.add(new THREE.HemisphereLight('#fff0dc', '#8a6a54', 0.95));
+  const top = light(root, 'DirectionalLight', '#ffe9cc', 0.9, [1.5, 9, 3]);
   shadows(top, [-L / 2 - 1, L / 2 + 1, -L / 2 - 1, L / 2 + 1, 24]);
-  light(root, 'PointLight', '#ffdcae', 4, [0, 2.7, -L / 2 + 2.6], 7);
-  light(root, 'PointLight', '#ffe3bd', 10, [0, 2.3, L / 2 - 2.6], 9);
+  for (const z of new Set([beams[0], beams[(beams.length - 1) & ~1]])) light(root, 'PointLight', '#ffd49c', 8, [0, 1.95, z], 11);
+  light(root, 'PointLight', '#ffdcae', 5, [0, 2.4, -L / 2 + 2.4], 6);
 
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
     root, acts, blocks, bounds,
     air: 'vault',
-    surface: (px) => (Math.abs(px) < 1.05 ? 'rug' : 'stone'),
+    surface: (px) => (Math.abs(px) < 0.85 ? 'rug' : 'stone'),
     roomy: inside(bounds, blocks, H - 0.2),
     spawns: { start: facing(at(0, L / 2 - 0.7), at(0, -L / 2, 1.5)) },
     tick(delta, _time, eye) {
@@ -634,14 +712,16 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
   for (const slot of slots) if (slot.kind === 'door') (slot.side < 0 ? holes.left : holes.right).push({ x: slot.side < 0 ? -spotOf(slot) : spotOf(slot), width: 1.1, height: 2.15 });
   shell(kit, root, W, L, H, { floor: kit.floor, wall: kit.wall(look.wall) }, holes);
 
-  // Ceiling with a long skylight, and the real sky above it
-  const view = sky(kit, root);
-  for (const side of [-1, 1]) add(root, sheet(W / 2 - 0.55, L), kit.ceiling, [side * (W / 4 + 0.275), H, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
-  for (const side of [-1, 1]) box(root, [0.05, 0.4, L], kit.white, [side * 0.55, H + 0.17, 0], { shadow: false, round: 0 });
-  for (let bar = 0; bar <= Math.floor(L / 1.3); bar += 1) box(root, [1.1, 0.07, 0.05], kit.white, [0, H + 0.1, -L / 2 + bar * 1.3], { shadow: false });
+  // Plain ceiling, teak beams, and a lamp or two that light the whole room
+  add(root, sheet(W, L), kit.ceiling, [0, H, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
+  const spans = Math.max(2, Math.round(L / 2.1));
+  for (let beam = 1; beam < spans; beam += 1) box(root, [W, 0.15, 0.13], kit.walnut, [0, H - 0.075, -L / 2 + (beam * L) / spans], { round: 0.01, shadow: false });
+  const enough = Math.max(1, Math.round(L / 5));
+  const lamps = Array.from({ length: enough }, (_, index) => -L / 2 + ((index + 0.5) * L) / enough);
+  for (const z of lamps) pendant(kit, root, [0, H, z], 0.8, { reach: 2.7, floor: 0.034 });
   for (const side of [-1, 1]) if (!slots.some((slot) => slot.side === side && slot.kind === 'door')) box(root, [0.024, 0.12, L], kit.white, [side * (W / 2 - 0.012), 0.06, 0], { shadow: false, round: 0.004 });
   box(root, [W, 0.12, 0.024], kit.white, [0, 0.06, -L / 2 + 0.012], { shadow: false, round: 0.004 });
-  rug(kit, root, [1.7, L - 2.6], [0, 0.01, -0.2], { pile: kit.woven(look.door), trim: kit.mount });
+  dhurrie(kit, root, [1.7, L - 2.6], [0, 0.006, -0.2], look.door);
   soften(kit, root, W, L, H);
   for (const side of [-1, 1]) {
     // Slatted oak along the bottom of the wall, stopping at every door
@@ -685,23 +765,17 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
     }
   }
 
-  // The far wall: an arched niche with a picture in it, between a tree and a chair
+  // The far wall: a cusped arch with a picture in it, between a tree and something for the corner
   const end = -L / 2;
-  const arch = new THREE.Shape();
-  arch.moveTo(-1.05, 0.0).lineTo(-1.05, 1.62).absarc(0, 1.62, 1.05, Math.PI, 0, true).lineTo(1.05, 0).closePath();
-  const back = add(root, new THREE.ShapeGeometry(arch, 40), kit.limewash, [0, 0, end + 0.012], { shadow: false });
-  back.receiveShadow = true;
-  const rim = new THREE.CatmullRomCurve3([[-1.05, 0], [-1.05, 0.8], [-1.05, 1.62], ...Array.from({ length: 15 }, (_, index) => [-Math.cos(((index + 1) / 16) * Math.PI) * 1.05, 1.62 + Math.sin(((index + 1) / 16) * Math.PI) * 1.05]), [1.05, 1.62], [1.05, 0.8], [1.05, 0]].map(([px, py]) => new THREE.Vector3(px, py, end + 0.02)));
-  add(root, new THREE.TubeGeometry(rim, 90, 0.028, 10), kit.walnut);
-  pool(kit, root, [2, 2.2], [0, 2.62, end + 0.03]);
+  add(root, new THREE.ShapeGeometry(new THREE.Shape(cusped(2, 2.62, { spring: 0.62, lobes: 5 }))), kit.wall(look.door), [0, 0, end + 0.01], { shadow: false });
+  mehrab(kit, root, [2.4, 2.78], [0, 0, end + 0.05], { border: 0.2, crown: 0.18, depth: 0.07, spring: 0.62, lobes: 5 });
   painting(kit, root, [0, 1.76, end + 0.014], 0, look.art[0], Math.min(1.36, 1 * ART[look.art[0]]));
   box(root, [0.86, 0.13, 0.012], kit.brass, [0, 1.1, end + 0.018], { round: 0.004 });
   plate(root, slots.length ? name : `${name} is empty`, [0.83, 0.105], [0, 1.1, end + 0.026]);
   kit.put(root, 'cabinet', [0, 0.02, end + 0.3], { size: 0.7 });
   const [statue, size, face] = look.statue;
-  kit.put(root, statue, [0, 0.5, end + 0.32], { size, turn: face });
-  kit.put(root, 'vase-jug', [-0.62, 0.5, end + 0.3], { size: 0.8 });
-  kit.put(root, 'succulent', [0.62, 0.5, end + 0.3], { size: 1.1 });
+  stand(kit, root, statue, [0, 0.5, end + 0.32], { size, turn: face });
+  for (const side of [-1, 1]) clayLamp(kit, root, [side * 0.55, 0.5, end + 0.4], 1.3);
   grounded(kit, root, [2.2, 1], [0, 0.02, end + 0.3]);
   blocks.push([-0.9, 0.9, end, end + 0.55]);
   plant(kit, root, [-W / 2 + 0.5, 0.01, end + 0.55], 1.1);
@@ -710,10 +784,9 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
     kit.put(root, 'grandfather', [W / 2 - 0.62, 0.01, end + 0.24]);
     tell = dial(kit, root, [W / 2 - 0.62, 1.745, end + 0.24 + 0.128], 0.15);
   }
-  if (look.corner === 'barrel') {
-    kit.put(root, 'barrel', [W / 2 - 0.62, 0.01, end + 0.6]);
-    kit.put(root, 'plant', [W / 2 - 0.62, 0.88, end + 0.6], { size: 0.7 });
-  } else if (look.corner !== 'grandfather') kit.put(root, look.corner, [W / 2 - 0.75, 0.01, end + 0.85], { size: 0.92, turn: -0.75 });
+  const large = { matkas: 1.15, samai: 1.35, basket: 2.1 }[look.corner];
+  if (large) stand(kit, root, look.corner, [W / 2 - 0.62, 0.01, end + 0.55], { size: large });
+  else if (look.corner !== 'grandfather') kit.put(root, look.corner, [W / 2 - 0.75, 0.01, end + 0.85], { size: 0.92, turn: -0.75 });
   grounded(kit, root, [1.4, 1.4], [W / 2 - 0.7, 0.01, end + (look.corner === 'grandfather' ? 0.3 : 0.8)]);
 
   // Paintings by the way in, and along a wall that has nothing else on it
@@ -724,16 +797,16 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
     for (const [index, z] of places.entries()) {
       const shown = pictures[(index + (side < 0 ? 0 : 1)) % 3];
       painting(kit, root, [side * (W / 2 - 0.002), 1.78, z], side < 0 ? LEFT : RIGHT, shown, Math.min(1.5, 0.96 * ART[shown]));
-      pool(kit, group(root, [side * (W / 2 - 0.012), 0, z], side < 0 ? LEFT : RIGHT), [1.9, 1.7], [0, 2.75, 0]);
     }
   }
   blocks.push([-W / 2, -W / 2 + 0.8, end, end + 0.85], [W / 2 - 1.2, W / 2, end, end + 1.35]);
 
-  root.add(new THREE.HemisphereLight(kit.night ? '#a8b8dd' : '#eaf3ff', '#f1ebe0', kit.night ? 0.7 : 1.75));
-  const day = light(root, 'DirectionalLight', kit.night ? '#c6d4ff' : '#fff4dd', kit.night ? 0.8 : 1.9, [1.2, 10, 1.6]);
-  shadows(day, [-L / 2 - 1, L / 2 + 1, -L / 2 - 1, L / 2 + 1, 24]);
-  light(root, 'PointLight', '#ffdcae', kit.night ? 12 : 4, [0, 2.4, L / 2 - 2.5], 9);
-  light(root, 'PointLight', '#ffdcae', kit.night ? 12 : 4, [0, 2.4, -L / 2 + 2], 9);
+  const { night } = kit;
+  root.add(new THREE.HemisphereLight(night ? '#d9cfc4' : '#fff6ea', night ? '#7a6656' : '#d8c8b4', night ? 0.6 : 1.15));
+  const soft = light(root, 'DirectionalLight', '#ffedd2', night ? 0.35 : 0.8, [1.2, 10, 1.6]);
+  shadows(soft, [-L / 2 - 1, L / 2 + 1, -L / 2 - 1, L / 2 + 1, 24]);
+  // However long the room, three lamps are the most that need working out
+  for (const z of new Set([lamps[0], lamps[lamps.length >> 1], lamps.at(-1)])) light(root, 'PointLight', '#ffdcae', night ? 11 : 6.5, [0, 1.95, z], 12);
 
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
@@ -741,7 +814,6 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
     air: 'room',
     surface: (px, pz) => (Math.abs(px) < 0.85 && Math.abs(pz + 0.2) < L / 2 - 1.3 ? 'rug' : 'wood'),
     roomy: inside(bounds, blocks, H - 0.15),
-    view,
     tick() {
       tell?.();
       return false;

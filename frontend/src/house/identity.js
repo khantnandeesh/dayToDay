@@ -3,41 +3,41 @@ import { hash } from './kit';
 /**
  * What makes a room itself. People find things again by remembering the place they were in, so every folder
  * gets a colour, paintings and a landmark of its own. They come from the folder's id alone:
- * renaming it, moving it or adding others beside it changes nothing.
+ * renaming it, moving it or adding others beside it changes nothing. Keep these lists as they are, or rooms people know will change.
  */
 const COLORS = [
-  { door: '#3f6f5c', wall: '#b3cbb9' }, // jade
-  { door: '#5b3a4b', wall: '#cdb3bd' }, // plum
-  { door: '#466a8a', wall: '#b9cbd9' }, // cool blue
-  { door: '#8a9449', wall: '#d6d9b2' }, // wasabi
-  { door: '#b4553a', wall: '#e8bea6' }, // persimmon
-  { door: '#b08433', wall: '#ead2a0' }, // mustard
-  { door: '#8f5f48', wall: '#ddc2ad' }, // clay
-  { door: '#34404e', wall: '#aeb8c2' }, // ink
-  { door: '#2f6a70', wall: '#a9c9ca' }, // teal
-  { door: '#a05c67', wall: '#e4c1c2' }, // rose
-  { door: '#5f6b42', wall: '#c6cbab' }, // olive
-  { door: '#6f6496', wall: '#cbc4de' }, // lilac
+  { door: '#1f6466', wall: '#a8cfca' }, // peacock
+  { door: '#2f4f86', wall: '#b4c6e0' }, // indigo
+  { door: '#c98a1e', wall: '#f0d596' }, // marigold
+  { door: '#a94a2f', wall: '#eabb9f' }, // terracotta
+  { door: '#a8325a', wall: '#ecc0cb' }, // rani pink
+  { door: '#5f6e2c', wall: '#d2d6a4' }, // mehendi
+  { door: '#cf6a24', wall: '#f3c79e' }, // kesar
+  { door: '#573255', wall: '#d0b8d0' }, // brinjal
+  { door: '#8c2f28', wall: '#e5b3a5' }, // sindoor
+  { door: '#3c7d56', wall: '#b9d8be' }, // parrot green
+  { door: '#7a5230', wall: '#e2cba8' }, // sandalwood
+  { door: '#3f6d8f', wall: '#b9d4e4' }, // monsoon
 ];
 
 /** Paintings, with how wide each is for its height. */
 export const ART = {
-  wave: 1.46, park: 1.492, bedroom: 1.277, lilies: 1.041, wheat: 1.693, rain: 1.288, apples: 1.252, bay: 1.248, cliff: 1.249,
-  train: 1.333, fisherman: 1.446, sisters: 0.806, nets: 1.626, wind: 1.468, rock: 1.248, niagara: 1.29, boats: 1.255, bouquet: 0.679,
+  cows: 1.22, elephant: 1.048, holi: 1.379, hoopoe: 0.654, forest: 1.044, monsoon: 0.727, monkey: 1.233, cowherds: 1.453, flowers: 0.697,
+  bower: 1.379, swing: 0.641, goat: 0.67, friends: 1.61, picnic: 0.612, lotus: 0.712, govardhan: 0.726, deer: 0.712, procession: 0.74,
 };
 
 /** Something to stand on the cabinet, and something to stand in the corner. */
 const STATUES = [
-  ['whale', 0.36, -0.7], ['lion', 0.92, 0], ['elephant', 3.6, 0.5], ['horse', 1.75, 0.3], ['cat', 1.35, 0.4], ['chess', 0.95, 0.4], ['shark', 0.84, 0.9],
-  ['seashell', 4.2, 0.4], ['lantern', 1.35, 0.2], ['boombox', 0.74, 0], ['suitcase', 0.62, 0], ['television', 0.84, 0], ['gnome', 0.68, 0.2],
+  ['elephant', 3.6, 0.5], ['kalash', 1.25, 0], ['lion', 0.92, 0], ['tabla', 1.35, 0.2], ['horse', 1.75, 0.3], ['samai', 0.55, 0], ['pottery', 1, 0],
+  ['lota', 2.3, 0], ['ewer', 0.95, 0.5], ['chess', 0.95, 0.4], ['seashell', 4.2, 0.4], ['cat', 1.35, 0.4], ['pot', 1.3, 0],
 ];
-const CORNERS = ['grandfather', 'rocker', 'chair-green', 'chair-grey', 'chair-oak', 'barrel', 'chair'];
+const CORNERS = ['matkas', 'rocker', 'samai', 'chair-oak', 'grandfather', 'basket', 'chair'];
 
-const HALL = { door: '#3f6f5c', wall: null, art: ['park', 'rain', 'lilies'], statue: STATUES[0], corner: 'chair' };
+const HALL = { door: '#1f6466', wall: null, art: ['cows', 'cowherds', 'forest'], statue: STATUES[0], corner: 'chair' };
 
 export function identityOf(id) {
   if (id === 'hall') return HALL;
-  if (!id) return { ...COLORS[0], art: ['wave', 'wheat', 'bedroom'], statue: ['whale', 0.36, -0.7], corner: 'grandfather' };
+  if (!id) return { ...COLORS[0], art: ['elephant', 'holi', 'hoopoe'], statue: STATUES[0], corner: 'grandfather' };
   const pick = (list, salt, step = 0) => list[(hash(`${salt}${id}${salt}`) + step) % list.length];
   const names = Object.keys(ART);
   return {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { stock } from './craft';
 
-/** Textures, materials and shapes shared by every room. All of it is drawn here, so nothing is downloaded. */
+/** Textures, materials and shapes shared by every room. */
 
 export function random(seed = 1) {
   let state = seed;
@@ -93,36 +94,34 @@ export function createKit(night, library) {
     night,
     floor: real('floor', 1.9, { color: new THREE.Color('#fff0dc').multiplyScalar(1.4), roughness: 0.85, bumps: 0.6 }),
     oak: real('oak', 1.1, { color: '#fff4e6', roughness: 0.9, bumps: 0.5 }),
-    walnut: real('walnut', 1.1, { color: '#b9aca0', roughness: 0.85, bumps: 0.5 }),
-    cladding: real('cedar', 1.6, { color: '#e8cdb0' }),
-    deck: real('cedar', 0.9, { color: '#d9c1a6' }),
+    walnut: real('walnut', 1.1, { color: '#b9aca0', roughness: 1.4, bumps: 0.35 }),
     plaster: real('plaster', 1.4, { color: new THREE.Color('#fff8ee').multiplyScalar(1.35), bumps: 0.55 }),
     limewash: real('limewash', 2.6, { color: new THREE.Color('#fff0dc').multiplyScalar(2.1), roughness: 1, bumps: 0.5 }),
-    outside: real('plaster', 1.6, { color: '#fffaf0' }),
     ceiling: real('plaster', 2, { color: new THREE.Color('#fffaf2').multiplyScalar(1.4), bumps: 0.3 }),
     stone: real('stone', 1.1, { color: new THREE.Color('#fff4e6').multiplyScalar(1.35) }),
     grass: real('grass', 2.4, { color: night ? '#5f8a55' : '#86b358', roughness: 1 }),
     boucle: real('boucle', 0.34, { color: '#fffaf2', bumps: 0.9 }),
+    bronze: metal('#8d6f4a', 0.42),
+    copper: metal('#b8693f', 0.35),
+    terracotta: real('plaster', 0.7, { color: new THREE.Color('#b65a36').multiplyScalar(1.15), roughness: 0.95, bumps: 0.5 }),
+    coir: real('linen', 0.12, { color: '#8a5f38', roughness: 1, bumps: 1.6 }),
+    mango: standard({ color: '#3f6b2f', roughness: 0.55, side: THREE.DoubleSide }),
+    flame: standard({ color: '#ffd27a', emissive: '#ff9a2e', emissiveIntensity: 2.2 }),
+    water: standard({ color: '#17343a', roughness: 0.06, metalness: 0.1 }),
     mount: standard({ color: '#f6f1e6', roughness: 0.95 }),
-    cloth: real('corduroy', 0.3, { color: '#8f9b85', bumps: 1.2 }),
     throw: real('corduroy', 0.3, { color: '#8f9b85', bumps: 1.2, side: THREE.DoubleSide }),
     linen: real('linen', 0.35, { color: '#f3e6d2', side: THREE.DoubleSide }),
     drape: real('linen', 0.35, { color: '#dccbb0', side: THREE.DoubleSide, emissive: '#fff1dc', emissiveIntensity: night ? 0.02 : 0.14 }),
-    polished: real('limewash', 2.2, { color: '#6f747c', roughness: 0.42, metalness: 0.15, bumps: 0.2 }),
+    /** The old red floor, polished by years of feet. */
+    oxide: real('limewash', 2.6, { color: new THREE.Color('#9a2f1e').multiplyScalar(1.5), roughness: 0.5, bumps: 0.12 }),
     soil: rough('#54402f', 10, [2, 2]),
-    pot: rough('#c7785a', 12, [1, 1]),
     steel: metal('#c3c8ce', 0.42),
-    dark: metal('#4c5158', 0.55),
     brass: metal('#d2a452', 0.4),
     gold: metal('#ffc34d', 0.36),
-    graphite: standard({ color: '#2b2f36', roughness: 0.6, metalness: 0.35 }),
-    roof: standard({ color: '#3d4148', roughness: 0.55, metalness: 0.35 }),
     white: standard({ color: '#f7f5f0', roughness: 0.5 }),
     black: standard({ color: '#16181c', roughness: 0.4 }),
     paper: standard({ color: '#fbf8f0', roughness: 0.9 }),
-    leaf: standard({ color: '#4d7a3e', roughness: 0.85, side: THREE.DoubleSide }),
     warm: standard({ color: '#fff1d6', emissive: '#ffca7a', emissiveIntensity: night ? 2.6 : 1.4 }),
-    cool: standard({ color: '#eaf3ff', emissive: '#bcd8ff', emissiveIntensity: 1.8 }),
     green: standard({ color: '#5cf09a', emissive: '#2fe07d', emissiveIntensity: 2 }),
     amber: standard({ color: '#ffab3d', emissive: '#ff9a1f', emissiveIntensity: 1.8 }),
     glass: standard({ color: '#dcebf2', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }),
@@ -150,6 +149,10 @@ export function createKit(night, library) {
   };
   kit.wall = dyed(() => kit.plaster, 1.3);
   kit.woven = dyed(() => kit.linen);
+  stock(kit, (material) => {
+    made.push(material);
+    return material;
+  });
 
   // Light and shade that would be too slow to work out: soft dark in the corners, warm pools near lamps.
   const fade = (paint) => texture(draw(128, 128, paint));
@@ -170,13 +173,40 @@ export function createKit(night, library) {
     context.fillStyle = dark;
     context.fillRect(0, 0, 128, 128);
   }));
-  kit.pool = ghost(fade((context) => {
-    context.scale(0.5, 1);
-    const light = context.createRadialGradient(128, 6, 2, 128, 6, 120);
-    [[0, 0.75], [0.25, 0.36], [0.6, 0.09], [1, 0]].forEach(([at, alpha]) => light.addColorStop(at, `rgba(255,206,140,${alpha})`));
-    context.fillStyle = light;
-    context.fillRect(0, 0, 256, 128);
-  }), { blending: THREE.AdditiveBlending, opacity: night ? 0.8 : 0.5 });
+
+  // Lamplight brightens whatever it lands on, fades with distance, and is gone before the edge of its patch.
+  const { smoothstep } = THREE.MathUtils;
+  const lamplight = (strength) => {
+    const next = random(21);
+    const map = texture(draw(160, 160, (context, width, height) => {
+      const image = context.createImageData(width, height);
+      for (let index = 0; index < width * height; index += 1) {
+        const across = (((index % width) + 0.5) / width) * 2 - 1;
+        const down = (Math.floor(index / width) + 0.5) / height;
+        const lift = (1 + strength(across, down)) ** (1 / 2.2) - 1;
+        [1, 0.84, 0.6].forEach((share, channel) => { image.data[index * 4 + channel] = lift * share * 255 + next() - 0.5; });
+        image.data[index * 4 + 3] = 255;
+      }
+      context.putImageData(image, 0, 0);
+    }));
+    const material = ghost(map, { fog: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor });
+    material.color.setScalar(night ? 1 : 0.7);
+    return material;
+  };
+  /** From a spotlight near the ceiling: a soft arch of light down the wall. */
+  kit.pool = lamplight((across, down) => {
+    const [x, y, away] = [across * 0.95, down * 1.9, 0.3];
+    const far = Math.hypot(x, y, away);
+    const cone = smoothstep((y * 0.94 + away * 0.34) / far, 0.6, 0.97);
+    return ((2.6 * cone * away) / (0.1 + far ** 3)) * (1 - smoothstep(Math.abs(across), 0.65, 1)) * (1 - smoothstep(down, 0.45, 1));
+  });
+  /** Round a bare globe. */
+  kit.halo = lamplight((across, down) => {
+    const far = Math.hypot(across, down * 2 - 1);
+    return (1.15 / (1 + (far / 0.34) ** 2) ** 1.5) * (1 - smoothstep(far, 0.45, 1));
+  });
+  /** Under a shelf: even from side to side. */
+  kit.strip = lamplight((across, down) => 1.7 * Math.exp(-down * 4.2) * (1 - smoothstep(down, 0.5, 1)) * (1 - smoothstep(Math.abs(across), 0.8, 1)));
 
   /** A copy of a scanned piece of furniture, standing at `at`. */
   kit.put = (parent, name, at = [0, 0, 0], { size = 1, turn = 0 } = {}) => {
@@ -386,13 +416,18 @@ export function soften(kit, parent, width, depth, height) {
 }
 
 /** The dark a heavy thing leaves on the floor under it. */
+/** Light round a lamp, on the surface nearest to it. */
+export const halo = (kit, parent, radius, at, rotate) => {
+  add(parent, new THREE.PlaneGeometry(radius * 2, radius * 2), kit.halo, at, { shadow: false, rotate }).raycast = () => {};
+};
 export const grounded = (kit, parent, [width, depth], [x, y, z]) => {
   add(parent, new THREE.PlaneGeometry(width, depth), kit.under, [x, y + 0.006, z], { shadow: false, rotate: [-Math.PI / 2, 0, 0] }).raycast = () => {};
 };
 
 /** Light falling down a surface from a lamp just above it. */
-export const pool = (kit, parent, [width, height], [x, y, z]) => {
-  add(parent, new THREE.PlaneGeometry(width, height), kit.pool, [x, y - height / 2, z], { shadow: false }).raycast = () => {};
+/** Light falling down a wall, from its top edge at `at`. */
+export const pool = (kit, parent, [width, height], [x, y, z], material = kit.pool) => {
+  add(parent, new THREE.PlaneGeometry(width, height), material, [x, y - height / 2, z], { shadow: false }).raycast = () => {};
 };
 
 export const rod = (parent, [top, bottom, height, sides = 24], material, at, options) =>
@@ -431,11 +466,22 @@ export function wall(parent, width, height, material, at, turn, holes = [], thic
 }
 
 export function picture(canvas, options = {}) {
-  return new THREE.MeshStandardMaterial({ map: texture(canvas), roughness: 0.7, ...options });
+  return crisp(new THREE.MeshStandardMaterial({ map: texture(canvas), roughness: 0.7, ...options }));
+}
+
+/** Seen from across a room, lettering and pictures would be averaged into a blur. This keeps to a finer copy of them. */
+function sharper(shader) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, -0.8 )'))
+    .replace('#include <emissivemap_fragment>', THREE.ShaderChunk.emissivemap_fragment.replace('texture2D( emissiveMap, vEmissiveMapUv )', 'texture2D( emissiveMap, vEmissiveMapUv, -0.8 )'));
+}
+export function crisp(material) {
+  material.onBeforeCompile = sharper;
+  return material;
 }
 
 /** Text on a small plate, cut to fit. */
-export function plate(parent, text, [width, height], at, { back = '#fbf8f0', ink = '#1d1f23', glow = 0, rotate, bold = 500 } = {}) {
+export function plate(parent, text, [width, height], at, { back = '#fbf8f0', ink = '#1d1f23', glow = 0, rotate, bold = 600 } = {}) {
   // Letters keep their shape however long the plate is.
   const scale = Math.min(160 / height, 2048 / width);
   const tall = Math.round(height * scale);
@@ -443,11 +489,15 @@ export function plate(parent, text, [width, height], at, { back = '#fbf8f0', ink
     context.fillStyle = back;
     context.fillRect(0, 0, across, down);
     context.fillStyle = ink;
-    context.font = `${bold} ${Math.round(tall * 0.5)}px "Geist Variable", system-ui, sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     let shown = String(text);
     const room = across - tall * 0.3;
+    // As large as fits, and a little smaller before anything is cut
+    for (let size = 0.62; size > 0.43; size -= 0.03) {
+      context.font = `${bold} ${Math.round(tall * size)}px "Geist Variable", system-ui, sans-serif`;
+      if (context.measureText(shown).width <= room) break;
+    }
     if (context.measureText(shown).width > room) {
       while (shown.length > 1 && context.measureText(`${shown}…`).width > room) shown = shown.slice(0, -1);
       shown = `${shown.trimEnd()}…`;
