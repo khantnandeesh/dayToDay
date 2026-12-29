@@ -1,10 +1,11 @@
 import { Suspense, useState } from 'react';
-import { Bot, ChevronsUpDown, HardDrive, Home, KeyRound, LogOut, Monitor, Moon, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { Bot, Box, ChevronsUpDown, HardDrive, Home, KeyRound, LogOut, Monitor, Moon, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CommandMenu } from '@/components/command-menu';
 import { Logo } from '@/components/logo';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
@@ -34,6 +35,7 @@ export function AppShell() {
         <div className="flex h-12 items-center gap-2 border-b px-3 md:hidden">
           <SidebarTrigger />
           <Logo />
+          <Enter3D className="ml-auto" />
         </div>
         <Suspense fallback={<div className="grid flex-1 place-items-center"><Spinner className="size-5" /></div>}>
           <Outlet />
@@ -44,6 +46,10 @@ export function AppShell() {
   );
 }
 
+const Enter3D = ({ className }) => (
+  <Button variant="ghost" size="sm" asChild className={className}><Link to="/3d"><Box /> Enter 3D</Link></Button>
+);
+
 function AppSidebar({ links, onSearch }) {
   const { setOpenMobile } = useSidebar();
   const { pathname } = useLocation();
@@ -52,7 +58,10 @@ function AppSidebar({ links, onSearch }) {
   return (
     <Sidebar>
       <SidebarHeader>
-        <Logo className="px-2 py-2" />
+        <div className="flex items-center justify-between">
+          <Logo className="px-2 py-2" />
+          <Enter3D />
+        </div>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton variant="outline" onClick={onSearch} className="text-muted-foreground">

@@ -42,7 +42,7 @@ export default function Vault() {
   );
 }
 
-function Unlock() {
+export function Unlock() {
   const { unlock } = useVault();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -75,7 +75,7 @@ function Unlock() {
   );
 }
 
-function Setup({ onDone }) {
+export function Setup({ onDone }) {
   const { create } = useVault();
   const [form, setForm] = useState({ password: '', again: '' });
   const [error, setError] = useState('');
@@ -204,7 +204,7 @@ const safeUrl = (value) => {
   }
 };
 
-function Details({ item, close, edit }) {
+export function Details({ item, close, edit }) {
   const { types, save, remove } = useVault();
   const { ask } = useDialogs();
 
@@ -277,7 +277,7 @@ function Value({ field }) {
 
 const copyFields = (fields = []) => fields.map((field) => ({ id: crypto.randomUUID(), label: field.label, type: field.type || 'text', value: field.value || '' }));
 
-function Editor({ item, close }) {
+export function Editor({ item, close }) {
   const { types, save, saveTemplate } = useVault();
   const { ask } = useDialogs();
   const isNew = !item.id;

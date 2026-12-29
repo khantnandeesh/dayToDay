@@ -44,6 +44,7 @@
     "react-router-dom": "^7.18.8",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.1.17",
+    "three": "^0.188.0",
     "tw-animate-css": "^1.5.0",
     "utif2": "^4.1.0",
     "vite": "^7.2.4"

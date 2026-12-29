@@ -10,6 +10,7 @@ import { ForgotPassword, Login, Register, ResetPassword } from '@/pages/auth';
 const Vault = lazy(() => import('@/pages/vault'));
 const Drive = lazy(() => import('@/pages/drive'));
 const Ai = lazy(() => import('@/pages/ai'));
+const House = lazy(() => import('@/pages/house'));
 const Settings = lazy(() => import('@/pages/settings'));
 const Admin = lazy(() => import('@/pages/admin'));
 const Connect = lazy(() => import('@/pages/connect'));
@@ -54,14 +55,17 @@ export default function App() {
 
         <Route element={<SignedIn />}>
           <Route path="/connect" element={<Connect />} />
-          <Route element={<VaultProvider><AppShell /></VaultProvider>}>
-            <Route index element={<Home />} />
-            <Route path="/vault" element={<Vault />} />
-            <Route path="/drive" element={<Drive />} />
-            <Route path="/ai" element={<Ai />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route element={<SignedIn admin />}>
-              <Route path="/admin" element={<Admin />} />
+          <Route element={<VaultProvider><Outlet /></VaultProvider>}>
+            <Route path="/3d" element={<House />} />
+            <Route element={<AppShell />}>
+              <Route index element={<Home />} />
+              <Route path="/vault" element={<Vault />} />
+              <Route path="/drive" element={<Drive />} />
+              <Route path="/ai" element={<Ai />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route element={<SignedIn admin />}>
+                <Route path="/admin" element={<Admin />} />
+              </Route>
             </Route>
           </Route>
         </Route>

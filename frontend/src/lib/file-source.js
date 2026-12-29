@@ -58,15 +58,21 @@ const BY_EXTENSION = Object.fromEntries(Object.entries(KINDS).flatMap(([kind, li
 
 const starts = (bytes, text) => [...text].every((char, index) => bytes[index] === char.charCodeAt(0));
 
-/** The name decides first, then the type it was uploaded with, then the first bytes. */
-export async function detectKind(source) {
-  const known = BY_EXTENSION[extension(source.name)];
+/** The name decides first, then the type it was uploaded with. */
+export function kindFromName(name, type = '') {
+  const known = BY_EXTENSION[extension(name)];
   if (known) return known;
-  const type = source.type || '';
   if (/^(image|video|audio)\//.test(type)) return type.split('/')[0];
   if (type === 'application/pdf') return 'pdf';
   if (type === 'text/html') return 'web';
+  if (type.startsWith('text/') || type === 'application/json') return 'text';
+  return null;
+}
 
+/** Looks at the first bytes when the name and type say nothing. */
+export async function detectKind(source) {
+  const known = kindFromName(source.name, source.type);
+  if (known) return known;
   const head = await source.read(0, 4096);
   if (starts(head, 'PK\x03\x04') || starts(head, '7z\xbc\xaf') || starts(head, 'Rar!') || starts(head, '\x1f\x8b')) return 'archive';
   if (starts(head, '%PDF')) return 'pdf';

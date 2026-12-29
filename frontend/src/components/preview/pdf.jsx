@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
-import { Document, Page, pdfjs } from 'react-pdf';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { Document, Page } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import '@/lib/pdfjs';
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 const options = { isEvalSupported: false };
 
 export default function PdfView({ file }) {

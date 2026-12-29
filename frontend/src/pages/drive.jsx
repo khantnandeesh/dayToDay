@@ -298,7 +298,7 @@ function Uploads({ uploads, dismiss }) {
   );
 }
 
-function Preview({ file }) {
+export function Preview({ file }) {
   const { data, error, reload } = useResource(`/drive/files/${file.id}/url`);
   const { data: download } = useResource(`/drive/files/${file.id}/url?download=true`);
   return (
