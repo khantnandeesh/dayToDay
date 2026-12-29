@@ -6,6 +6,9 @@ import { bookcase, closet, driveFile, folderDoor, painting, pendant, plant, rug,
  * Each place returns { root, blocks, bounds, acts, spawns, tick }.
  * blocks: boxes on the floor nobody can walk through, as [left, right, near, far].
  * acts: things that can be used, with where to stand and where to look.
+ * surface(x, z) names what is underfoot, and roomy(x, y, z) says where the camera may float when zoomed out.
+ * An act with a door also has { door, leaf, hide, round }, and `from` names the spawn just inside it:
+ * the leaf is out of the way while someone arrives, and `hide` is what fills the opening otherwise.
  */
 const EYE = 1.62;
 const at = (x, z, y = EYE) => new THREE.Vector3(x, y, z);
@@ -73,7 +76,8 @@ export function buildHome(kit) {
   const side = { x: 0.4, y: 0.75, width: 3, height: 1.65 };
   wall(root, D, H, kit.plaster, [x, 0, 0], RIGHT, [side], T / 2);
   wall(root, D + T * 2, H + 0.1, kit.cladding, [x + T, 0, 0], LEFT, [{ ...side, x: -0.4 }], T / 2);
-  wall(root, D + T * 2, H + 0.1, kit.cladding, [-x - 2.4, 0, 0], RIGHT);
+  // The passage to Drive runs through this side, so it steps aside while someone is in it.
+  const annex = wall(root, D + T * 2, H + 0.1, kit.cladding, [-x - 2.4, 0, 0], RIGHT);
   box(root, [2.4, H, 0.1], kit.cladding, [-x - 1.2, H / 2, z + 0.1], { round: 0 });
   add(root, sheet(W, D), kit.ceiling, [0, H, 0], { rotate: [Math.PI / 2, 0, 0] });
   for (let beam = -2; beam <= 2; beam += 1) box(root, [W, 0.16, 0.13], kit.oak, [0, H - 0.08, beam * 1.75], { round: 0.008 });
@@ -115,9 +119,9 @@ export function buildHome(kit) {
 
   const vault = vaultDoor(kit, root, [0, 1.42, -z + 0.02]);
   box(root, [2.6, 0.06, 0.9], kit.stone, [0, 0.04, -z + 0.42], { round: 0.02 });
-  acts.push({ object: vault.door, label: 'Open the vault', stand: at(0, -1.7), look: at(0, -z, 1.42), reach: 8, enabled: () => !outside, run: { type: 'vault' } });
+  acts.push({ object: vault.door, label: 'Open the vault', stand: at(0, -1.7), look: at(0, -z, 1.42), reach: 8, enabled: () => !outside, run: { type: 'vault' }, door: vault.door, leaf: vault.leaf, swing: vault.swing, slow: 3, round: true, from: 'vault' });
   const drive = folderDoor(kit, root, 'Drive', [-x, 0.02, -0.6], LEFT);
-  acts.push({ object: drive.door, label: 'Open Drive', stand: at(-3.2, -0.6), look: at(-x, -0.6, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, swing: drive.swing, through: at(-x - 0.7, -0.6) });
+  acts.push({ object: drive.door, label: 'Open Drive', stand: at(-3.2, -0.6), look: at(-x, -0.6, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, door: drive.door, leaf: drive.leaf, swing: drive.swing, hide: [annex], from: 'drive' });
 
   // Light
   root.add(new THREE.HemisphereLight(night ? '#7f95c9' : '#dbe9ff', night ? '#2b2a35' : '#cdb99a', night ? 0.55 : 0.75));
@@ -130,11 +134,24 @@ export function buildHome(kit) {
   light(root, 'PointLight', '#cfe2ff', 5, [0, 1.8, -z + 1.5], 5);
   if (night) light(root, 'PointLight', '#ffcf8c', 12, [0, 2.1, z + 1.5], 9);
 
+  const within = (px, pz) => Math.abs(px) < x && Math.abs(pz) < z;
   let open = 0;
   return {
     root,
     acts,
     vault,
+    air: night ? 'night' : 'day',
+    airAt: (spot) => (within(spot.x, spot.z) ? 'room' : night ? 'night' : 'day'),
+    surface(px, pz) {
+      if (within(px, pz)) return Math.abs(px - 2.6) < 1.7 && Math.abs(pz - 0.5) < 1.2 ? 'rug' : 'wood';
+      return Math.abs(px) < 0.85 && pz < 16 ? 'stone' : 'grass';
+    },
+    /** Far enough back to see the whole house from the garden, close behind you indoors. */
+    reach: (spot) => (within(spot.x, spot.z) ? 4.2 : 10),
+    roomy(px, py, pz) {
+      if (within(px, pz)) return Math.abs(px) < x - 0.15 && Math.abs(pz) < z - 0.15 && py > 0.25 && py < H - 0.3;
+      return py > 0.3 && Math.hypot(px, pz) < 45 && (pz > z + 1.2 || px > x + 1.2 || px < -x - 3.6);
+    },
     fog: night ? ['#1a2338', 22, 75] : ['#cfe3ee', 38, 130],
     bounds: [-13, 13, -z + 0.1, 17],
     blocks: [
@@ -282,7 +299,7 @@ function garden(kit, root) {
     const clumps = Array.from({ length: 6 }, (_, bush) => [side * (1.75 + bush * 0.62) - (side < 0 ? 0.2 : 0), 0.26, 5.25 + next() * 0.12, 0.4 + next() * 0.1]);
     foliage(kit, root, clumps, 170, 0.075, hedge, next);
   }
-  for (const [x, z, size] of [[-8.5, 9, 1.2], [8.6, 8, 1.35], [-11, 2, 1.5], [10.5, -2, 1.4], [-7, 14.5, 1], [7.8, 14, 1.1], [13, 5, 1.6], [-14, 9, 1.7], [-10, -9, 1.8], [9, -10, 1.7], [0, -13, 1.9]]) tree(kit, root, [x, 0, z], size, next);
+  for (const [x, z, size] of [[-8.5, 9, 1.2], [8.6, 8, 1.35], [-12.5, 4.5, 1.5], [10.5, -2, 1.4], [-7, 14.5, 1], [7.8, 14, 1.1], [13, 5, 1.6], [-14, 9, 1.7], [-10, -9, 1.8], [9, -10, 1.7], [0, -13, 1.9]]) tree(kit, root, [x, 0, z], size, next);
   for (let post = -9; post <= 9; post += 1) {
     if (Math.abs(post) < 2) continue;
     box(root, [0.09, 0.95, 0.09], kit.white, [post * 1.4, 0.47, 16.6], { round: 0.02 });
@@ -315,7 +332,7 @@ function garden(kit, root) {
     do {
       x = (next() - 0.5) * 32;
       z = -6 + next() * 24;
-    } while ((x > -7.9 && x < 5.5 && z < 5.1) || (Math.abs(x) < 1.15 && z > 4));
+    } while ((x > -7.9 && x < 5.5 && z < 5.1) || (Math.abs(x) < 1.15 && z > 4) || (x < 0 && Math.abs(z + 0.6) < 1.2));
     dummy.position.set(x, -0.02, z);
     dummy.rotation.set(0, next() * Math.PI, 0);
     dummy.scale.setScalar(0.6 + next() * 0.95);
@@ -387,6 +404,11 @@ function shell(kit, root, W, L, H, materials, holes) {
   wall(root, L, H, materials.wall, [W / 2, 0, 0], RIGHT, holes.right);
 }
 
+/** Inside the four walls, under the ceiling and clear of the furniture along the walls. */
+const inside = ([left, right, near, far], blocks, height) => (x, y, z) =>
+  x > left + 0.12 && x < right - 0.12 && z > near + 0.12 && z < far - 0.12 && y > 0.25 && y < height &&
+  !blocks.some(([a, b, c, d]) => y < 2.6 && x > a - 0.15 && x < b + 0.15 && z > c - 0.15 && z < d + 0.15);
+
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size));
 
 export function buildVault(kit, items, types) {
@@ -423,10 +445,11 @@ export function buildVault(kit, items, types) {
 
   // Way back
   const exit = group(root, [0, 1.42, L / 2 - 0.02], Math.PI);
+  const glow = group(exit);
   ring(exit, [1.3, 0.12], kit.steel);
-  add(exit, new THREE.CylinderGeometry(1.2, 1.2, 1.2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#8d949c', metalness: 0.8, roughness: 0.4, side: THREE.BackSide }), [0, 0, -0.6], { rotate: [Math.PI / 2, 0, 0], shadow: false });
-  add(exit, new THREE.CircleGeometry(1.2, 48), kit.warm, [0, 0, -1.15], { shadow: false });
-  acts.push({ object: exit, label: 'Leave the vault', stand: at(0, L / 2 - 1.2), look: at(0, L / 2, 1.42), run: { type: 'home', from: 'vault' }, through: at(0, L / 2 + 0.3) });
+  add(glow, new THREE.CylinderGeometry(1.2, 1.2, 1.2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#8d949c', metalness: 0.8, roughness: 0.4, side: THREE.BackSide }), [0, 0, -0.6], { rotate: [Math.PI / 2, 0, 0], shadow: false });
+  add(glow, new THREE.CircleGeometry(1.2, 48), kit.warm, [0, 0, -1.15], { shadow: false });
+  acts.push({ object: exit, label: 'Leave the vault', stand: at(0, L / 2 - 1.2), look: at(0, L / 2, 1.42), run: { type: 'home', from: 'vault' }, door: exit, hide: [glow], round: true, from: 'start' });
 
   closets.forEach((entry, index) => {
     const left = index % 2 === 0;
@@ -469,9 +492,12 @@ export function buildVault(kit, items, types) {
   light(root, 'PointLight', '#ffd59a', 9, [0, 2.4, -L / 2 + 1.6], 7);
   light(root, 'PointLight', '#ffe3bd', 10, [0, 2.3, L / 2 - 2.6], 9);
 
+  const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
-    root, acts, blocks,
-    bounds: [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1],
+    root, acts, blocks, bounds,
+    air: 'vault',
+    surface: (px) => (Math.abs(px) < 1.05 ? 'rug' : 'stone'),
+    roomy: inside(bounds, blocks, H - 0.2),
     spawns: { start: facing(at(0, L / 2 - 0.7), at(0, -L / 2, 1.5)) },
     tick(delta, time, eye) {
       key.rotation.y = time * 0.7;
@@ -528,7 +554,7 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
 
   const spawns = { start: facing(at(0, L / 2 - 1), at(0, -L / 2, 1.45)) };
   const exit = folderDoor(kit, root, `Back to ${parentName}`, [0, 0, L / 2], Math.PI, { back: true });
-  acts.push({ object: exit.door, label: `Back to ${parentName}`, stand: at(0, L / 2 - 1.5), look: at(0, L / 2, 1.4), run: { type: 'back' }, swing: exit.swing, through: at(0, L / 2 + 0.7) });
+  acts.push({ object: exit.door, label: `Back to ${parentName}`, stand: at(0, L / 2 - 1.5), look: at(0, L / 2, 1.4), run: { type: 'back' }, door: exit.door, leaf: exit.leaf, swing: exit.swing, from: 'start' });
 
   const covers = [];
   for (const slot of slots) {
@@ -536,9 +562,9 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
     const wallX = slot.side * (W / 2);
     const turn = slot.side < 0 ? LEFT : RIGHT;
     if (slot.kind === 'door') {
-      const { door, swing } = folderDoor(kit, root, slot.entry.name, [wallX, 0, z], turn, { order: doors.indexOf(slot.entry) });
+      const { door, leaf, swing } = folderDoor(kit, root, slot.entry.name, [wallX, 0, z], turn, { order: doors.indexOf(slot.entry) });
       const stand = at(wallX - slot.side * 1.7, z);
-      acts.push({ object: door, label: `Open ${slot.entry.name}`, stand, look: at(wallX, z, 1.4), reach: 7, run: { type: 'folder', id: slot.entry.id, name: slot.entry.name }, swing, through: at(wallX + slot.side * 0.7, z) });
+      acts.push({ object: door, label: `Open ${slot.entry.name}`, stand, look: at(wallX, z, 1.4), reach: 7, run: { type: 'folder', id: slot.entry.id, name: slot.entry.name }, door, leaf, swing, from: slot.entry.id });
       spawns[slot.entry.id] = facing(at(wallX - slot.side * 1.2, z), at(0, z - 2.5, 1.45));
     } else {
       const x = wallX - slot.side * 0.46;
@@ -564,5 +590,12 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
   light(root, 'PointLight', '#ffdcae', kit.night ? 12 : 4, [0, 2.4, L / 2 - 2.5], 9);
   light(root, 'PointLight', '#ffdcae', kit.night ? 12 : 4, [0, 2.4, -L / 2 + 2], 9);
 
-  return { root, acts, blocks, covers, spawns, bounds: [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1], tick: () => false };
+  const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
+  return {
+    root, acts, blocks, covers, spawns, bounds,
+    air: 'room',
+    surface: (px, pz) => (Math.abs(px) < 0.85 && Math.abs(pz + 0.2) < L / 2 - 1.3 ? 'rug' : 'wood'),
+    roomy: inside(bounds, blocks, H - 0.15),
+    tick: () => false,
+  };
 }

@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ChevronRight, Lock, Plus, X } from 'lucide-react';
+import { ChevronRight, Lock, Plus, Volume2, VolumeX, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Kbd } from '@/components/ui/kbd';
 import { Sheet } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { useVault } from '@/context/vault';
 import { House } from '@/house/engine';
 import { MAX_FILES, MAX_FOLDERS, buildFolder, buildHome, buildVault } from '@/house/places';
+import { Sound } from '@/house/sound';
 import { api } from '@/lib/api';
 import { makeCover } from '@/lib/covers';
 import { kindFromName } from '@/lib/file-source';
@@ -18,6 +18,8 @@ import { Preview } from '@/pages/drive';
 import { Details, Editor, Setup, Unlock } from '@/pages/vault';
 
 const PANEL = 'bg-background/85 backdrop-blur hover:bg-accent dark:bg-background/85 dark:hover:bg-accent';
+const SOUND = 'house-sound';
+const FRESH = 20_000; // how long a folder that was looked at counts as current
 const HOME = { type: 'home' };
 
 /** The same vault and Drive, as a house to walk through. */
@@ -29,7 +31,11 @@ export default function HousePage() {
   const covers = useRef(new Map()); // kept in memory for this visit only
   const [place, setPlace] = useState(HOME);
   const [veiled, setVeiled] = useState(true);
+  const folders = useRef(new Map());
   const [focus, setFocus] = useState(null);
+  const [loud, setLoud] = useState(() => localStorage.getItem(SOUND) !== 'off');
+  const [sound] = useState(() => new Sound(loud));
+  const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(null); // 'unlock' or 'setup'
   const [openId, setOpenId] = useState(null);
@@ -40,51 +46,75 @@ export default function HousePage() {
   const item = vault.items.find((entry) => entry.id === openId);
   const dialog = Boolean(asking || item || editing || file);
 
-  const goHome = async (from) => {
-    await house.current?.enter(buildHome, from);
-    setPlace(HOME);
+  /** What is in a folder. Asked for as soon as its door is in view, so it is there when the door opens. */
+  const folder = (id) => {
+    const known = folders.current.get(id);
+    if (known && Date.now() - known.at < FRESH) return known.data;
+    const data = api.get(id ? `/drive?folder=${id}` : '/drive');
+    folders.current.set(id, { at: Date.now(), data });
+    data.catch(() => folders.current.delete(id));
+    return data;
   };
 
-  const goToFolder = async (id, from) => {
-    const data = await api.get(id ? `/drive?folder=${id}` : '/drive');
+  /** Go somewhere: on foot through a door, or straight there from the bar at the top. */
+  const move = async (engine, build, next, { act, from, title }) => {
+    const onArrive = () => setPlace(next);
+    if (act) await engine.pass(act, build, { from, title, onArrive, onOpen: () => setWaiting(false) });
+    else if (await engine.enter(build, from)) onArrive();
+  };
+
+  const goHome = async (options = {}) => house.current && move(house.current, buildHome, HOME, { title: 'Hall', ...options });
+
+  const goToFolder = async (id, options = {}) => {
     const engine = house.current;
-    if (!engine) return;
+    const data = await folder(id);
+    if (!engine || engine.gone) return;
     const names = ['Drive', ...data.path.map((step) => step.name)];
     const room = { name: names.at(-1), parentName: names.at(-2) || 'the hall', folders: data.folders, files: data.files, depth: data.path.length };
-    await engine.enter((kit) => buildFolder(kit, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other'), from);
-    setPlace({ type: 'folder', id, path: data.path, hidden: Math.max(0, data.files.length - MAX_FILES) + Math.max(0, data.folders.length - MAX_FOLDERS) });
-    dressShelves(engine, covers.current);
+    const build = (kit) => {
+      const made = buildFolder(kit, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other');
+      dressShelves(engine, made, covers.current);
+      return made;
+    };
+    await move(engine, build, { type: 'folder', id, path: data.path, hidden: Math.max(0, data.files.length - MAX_FILES) + Math.max(0, data.folders.length - MAX_FOLDERS) }, { title: room.name, ...options });
   };
 
   const goToVault = async () => {
     const engine = house.current;
-    const door = engine?.place.vault;
-    if (door) {
-      engine.busy = true;
-      door.opened();
-      await engine.tween(3, door.swing);
-      await engine.walk(engine.place.acts[0].look.clone().setZ(-5.2), engine.place.acts[0].look.clone().setZ(-9), { free: true });
-    }
-    await engine?.enter((kit) => buildVault(kit, vault.items, vault.types));
-    setPlace({ type: 'vault' });
+    if (!engine) return;
+    const act = engine.place.acts.find((entry) => entry.run.type === 'vault');
+    engine.place.vault?.opened();
+    await move(engine, (kit) => buildVault(kit, vault.items, vault.types), { type: 'vault' }, { act, title: 'Vault' });
   };
 
-  /** Run a move between places, and give control back if it fails. */
+  /** Run a move between places. If it cannot start, the door stays shut and the person stays where they are. */
   const travel = async (work) => {
+    const engine = house.current;
+    if (!engine) return;
+    engine.busy = true;
+    const slow = setTimeout(() => engine.passage || setWaiting(true), 400);
     try {
       await work();
     } catch (error) {
       toast.error(error.message);
-      if (house.current) {
-        house.current.busy = false;
-        setVeiled(false);
-        await goHome().catch(() => {});
-      }
+      engine.busy = false;
+      setVeiled(false);
+    } finally {
+      clearTimeout(slow);
+      setWaiting(false);
     }
   };
 
+  const parentOf = () => place.path?.at(-2)?.id || null;
+
+  const onFocus = useEffectEvent((act) => {
+    setFocus(act?.label || null);
+    // Loading ahead may fail quietly: opening the door asks again.
+    if (act?.run.type === 'folder') folder(act.run.id).catch(() => {});
+    if (act?.run.type === 'back' && place.path?.length) folder(parentOf()).catch(() => {});
+  });
+
   const onAct = useEffectEvent(async (run, act) => {
-    const engine = house.current;
     setWelcome(false);
     if (run.type === 'item') setOpenId(run.id);
     else if (run.type === 'file') setFile(run.file);
@@ -97,17 +127,22 @@ export default function HousePage() {
       } catch (error) {
         toast.error(error.message);
       }
-    } else {
-      await travel(async () => {
-        await engine.pass(act);
-        if (run.type === 'home') return goHome(run.from);
-        if (run.type === 'folder') return goToFolder(run.id);
-        if (!place.path.length) return goHome('drive');
-        return goToFolder(place.path.at(-2)?.id || null, place.id);
-      });
-    }
+    } else if (run.type === 'home') return travel(() => goHome({ act, from: run.from }));
+    else if (run.type === 'folder') return travel(() => goToFolder(run.id, { act }));
+    else if (place.path.length) return travel(() => goToFolder(parentOf(), { act, from: place.id }));
+    else return travel(() => goHome({ act, from: 'drive' }));
     return undefined;
   });
+
+  useEffect(() => {
+    const hush = () => sound.setOn(!document.hidden && localStorage.getItem(SOUND) !== 'off');
+    hush();
+    document.addEventListener('visibilitychange', hush);
+    return () => {
+      document.removeEventListener('visibilitychange', hush);
+      sound.setOn(false);
+    };
+  }, [sound]);
 
   useEffect(() => {
     let engine;
@@ -115,8 +150,9 @@ export default function HousePage() {
       engine = new House(canvas.current, {
         night,
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        sound,
         onAct: (run, act) => onAct(run, act),
-        onFocus: setFocus,
+        onFocus: (act) => onFocus(act),
         onVeil: setVeiled,
       });
     } catch (error) {
@@ -130,7 +166,7 @@ export default function HousePage() {
       house.current = null;
       engine.dispose();
     };
-  }, [night]);
+  }, [night, sound]);
 
   useEffect(() => {
     if (house.current) {
@@ -140,7 +176,8 @@ export default function HousePage() {
   }, [dialog]);
 
   // The right password closes the dialog and opens the door.
-  const onLockChange = useEffectEvent((unlocked) => {
+  const onLockChange = useEffectEvent(() => {
+    const { unlocked } = vault;
     if (unlocked && asking) {
       setAsking(null);
       travel(goToVault);
@@ -149,26 +186,32 @@ export default function HousePage() {
     if (!unlocked && place.type === 'vault') {
       setOpenId(null);
       setEditing(null);
-      travel(() => goHome('vault'));
+      travel(() => goHome({ from: 'vault' }));
     }
   });
-  useEffect(() => queueMicrotask(() => onLockChange(vault.unlocked)), [vault.unlocked]);
+  useEffect(() => queueMicrotask(() => onLockChange()), [vault.unlocked, place.type]);
 
   // Put changes on the shelves without moving the person.
   const restock = useEffectEvent(() => {
     const engine = house.current;
     if (place.type !== 'vault' || !vault.unlocked || !engine || engine.busy) return;
-    const spot = engine.camera.position.clone();
+    const spot = engine.eye.clone();
     const [yaw, pitch] = [engine.yaw, engine.pitch];
     travel(async () => {
       await engine.enter((kit) => {
         const made = buildVault(kit, vault.items, vault.types);
         const look = spot.clone().add({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) });
         return { ...made, spawns: { start: { point: spot, look } } };
-      });
+      }, 'start', { veiled: false });
     });
   });
   useEffect(() => restock(), [vault.items]);
+
+  const toggleSound = () => {
+    localStorage.setItem(SOUND, loud ? 'off' : 'on');
+    sound.setOn(!loud);
+    setLoud(!loud);
+  };
 
   if (failed) {
     return (
@@ -201,18 +244,20 @@ export default function HousePage() {
               <Button size="sm" variant="outline" className={PANEL} onClick={vault.lock}><Lock /><span className="max-sm:sr-only">Lock</span></Button>
             </>
           )}
+          <Button size="icon-sm" variant="outline" className={PANEL} aria-label="Sound" aria-pressed={loud} onClick={toggleSound}>{loud ? <Volume2 /> : <VolumeX />}</Button>
           <Button size="sm" variant="outline" className={PANEL} asChild><Link to="/"><X /> Exit 3D</Link></Button>
         </div>
       </div>
 
       {!veiled && !dialog && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 p-5 text-center">
+          {waiting && !focus && <p className="flex items-center gap-2 rounded-lg border bg-background/85 px-3 py-2 text-xs backdrop-blur"><Spinner /> Opening…</p>}
           {focus && (
             <Button className="pointer-events-auto max-w-full shadow-lg" onClick={() => house.current?.focus && house.current.use(house.current.focus)}>
-              <span className="truncate">{focus}</span> <Kbd className="max-md:hidden">E</Kbd>
+              <span className="truncate">{focus}</span>
             </Button>
           )}
-          {welcome && <p className="rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">Tap where you want to go. Drag to look around.<span className="max-md:hidden"> Or walk with W A S D.</span></p>}
+          {welcome && <p className="rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">Press and hold to walk, drag to look, walk into doors to open them. Scroll or pinch to zoom out.<span className="max-md:hidden"> W A S D works too.</span></p>}
           {place.hidden > 0 && <p className="rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">{place.hidden} more did not fit in this room. See them all in the normal Drive.</p>}
         </div>
       )}
@@ -247,11 +292,10 @@ const Step = ({ next, current, onClick, children }) => (
 );
 
 /** Make covers for the shelves, two at a time and nearest first. A file that has none keeps its plain look. */
-function dressShelves(engine, made) {
-  const { place } = engine;
+function dressShelves(engine, place, made) {
   if (navigator.connection?.saveData) return;
   const waiting = [...place.covers];
-  const here = () => !engine.gone && engine.place === place;
+  const here = () => !engine.gone && !place.gone;
   const work = async () => {
     while (waiting.length && here()) {
       const entry = waiting.shift();

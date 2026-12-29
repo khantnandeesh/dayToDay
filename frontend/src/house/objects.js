@@ -9,7 +9,6 @@ import { add, ball, box, canvasOf, group, hash, letter, picture, plate, random, 
 export function folderDoor(kit, parent, name, at, turn, { back = false, order = 0 } = {}) {
   const door = group(parent, at, turn);
   const color = back ? kit.oak : kit.tint((0.42 + order * 0.382) % 1, 0.34, 0.36);
-  passage(kit, door, 1.1, 2.15);
   for (const side of [-1, 1]) box(door, [0.09, 2.24, 0.24], kit.walnut, [side * 0.58, 1.12, -0.02]);
   box(door, [1.28, 0.09, 0.24], kit.walnut, [0, 2.2, -0.02]);
 
@@ -25,7 +24,7 @@ export function folderDoor(kit, parent, name, at, turn, { back = false, order = 
   if (!back) box(tab, [0.5, 0.12, 0.06], color, [-0.36, 0.3, 0], { round: 0.03 });
   box(tab, [1.24, 0.27, 0.07], color, [0, 0.14, 0], { round: 0.03 });
   plate(tab, name, [1.1, 0.19], [0, 0.14, 0.037]);
-  return { door, swing: (amount) => { leaf.rotation.y = -amount * 1.75; } };
+  return { door, leaf, swing: (amount) => { leaf.rotation.y = -amount * 1.75; } };
 }
 
 function handle(kit, leaf, x, y) {
@@ -36,26 +35,8 @@ function handle(kit, leaf, x, y) {
   }
 }
 
-/** What you glimpse behind an open door: more doorways, one inside the other. */
-function passage(kit, parent, width, height) {
-  const depth = 2.2;
-  const inner = new THREE.MeshStandardMaterial({ color: '#e9dfcf', roughness: 0.9, side: THREE.BackSide });
-  add(parent, new THREE.BoxGeometry(width, height, depth), inner, [0, height / 2, -depth / 2 - 0.02], { shadow: false });
-  for (let step = 1; step <= 3; step += 1) {
-    const z = -0.5 * step - 0.1;
-    const size = 1 - step * 0.13;
-    for (const side of [-1, 1]) box(parent, [0.05, height * size, 0.05], kit.walnut, [side * (width * size) / 2, (height * size) / 2, z], { shadow: false });
-    box(parent, [width * size + 0.05, 0.05, 0.05], kit.walnut, [0, height * size, z], { shadow: false });
-  }
-  add(parent, new THREE.PlaneGeometry(width * 0.62, height * 0.62), kit.warm, [0, height * 0.31, -1.95], { shadow: false });
-}
-
 export function vaultDoor(kit, parent, at) {
   const holder = group(parent, at);
-  const tunnel = new THREE.CylinderGeometry(1.2, 1.2, 1.7, 64, 1, true);
-  add(holder, tunnel, new THREE.MeshStandardMaterial({ color: '#8d949c', metalness: 0.8, roughness: 0.4, side: THREE.BackSide }), [0, 0, -0.86], { rotate: [Math.PI / 2, 0, 0], shadow: false });
-  for (let step = 0; step < 4; step += 1) ring(holder, [1.18, 0.022], step % 2 ? kit.cool : kit.dark, [0, 0, -0.25 - step * 0.38], { shadow: false });
-  add(holder, new THREE.CircleGeometry(1.19, 48), kit.cool, [0, 0, -1.7], { shadow: false });
   ring(holder, [1.3, 0.13], kit.steel, [0, 0, 0.02]);
   ring(holder, [1.42, 0.03], kit.dark, [0, 0, 0.03]);
   for (let bolt = 0; bolt < 24; bolt += 1) {
@@ -101,6 +82,7 @@ export function vaultDoor(kit, parent, at) {
   for (let key = 0; key < 12; key += 1) box(pad, [0.052, 0.045, 0.02], kit.graphite, [-0.07 + (key % 3) * 0.07, 0.07 - Math.floor(key / 3) * 0.066, 0.04], { round: 0.008 });
   return {
     door: holder,
+    leaf: hinge,
     /** 0 is shut. The wheel turns first, then the bolts draw back, then the door swings. */
     swing(amount) {
       const part = (from, to) => THREE.MathUtils.smoothstep(amount, from, to);
