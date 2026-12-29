@@ -233,6 +233,15 @@ export class House {
     return true;
   }
 
+  /** Be somewhere else in the same place, at once. */
+  appear(spawn) {
+    const { point, look } = this.place.spawns[spawn];
+    this.path?.done(false);
+    this.rise();
+    this.eye.copy(point);
+    [this.yaw, this.pitch] = this.aim(point, look);
+  }
+
   /** Only the newest journey counts: a later one, such as the vault locking itself, replaces it. */
   begin() {
     this.busy = true;

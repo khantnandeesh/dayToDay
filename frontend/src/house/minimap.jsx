@@ -157,18 +157,18 @@ function Vault({ room, ink }) {
   );
 }
 
-function Garden({ colors, shake }) {
+function Garden({ colors, shake, go }) {
   const { ink, garden } = colors;
   return (
-    <>
-      <path d="M-9.3 6.1Q-10.4 11 -9.2 17.6Q1 18.9 13 17.7Q14 11 12.9 5.9Q2 6.7 -9.3 6.1Z" fill={garden} fillOpacity="0.55" />
+    <g {...go}>
+      <path d="M-9.3 6.1Q-10.4 11 -9.2 17.6Q1 18.9 13 17.7Q14 11 12.9 5.9Q2 6.7 -9.3 6.1Z" fill={garden} fillOpacity="0.55" className="transition-[fill-opacity] group-hover:[fill-opacity:0.9] group-focus-visible:[fill-opacity:0.9]" />
       <path d="M-9 17.6H-1.6M1.6 17.6H13" stroke="#9c4a33" strokeWidth="0.34" strokeDasharray="1.5 0.22" />
       {Array.from({ length: 8 }, (_, index) => <ellipse key={index} cx={round(shake(0.22))} cy={6.4 + index * 1.42} rx="0.72" ry="0.44" fill={colors.paper} stroke={ink} strokeWidth="0.07" />)}
       <path d="M-3.4 8.9H-2.4V9.9H-3.4Z" fill="#a8432f" stroke={ink} strokeWidth="0.08" />
       <Plant at={[-2.9, 9.4]} size={0.34} ink={ink} shake={shake} />
       <path d="M3.9 8.4H5.3V9H3.9Z" fill="#8a5a34" fillOpacity="0.7" stroke={ink} strokeWidth="0.08" />
       {[[-7.6, 9.6, 1.5], [9.2, 8, 1.6], [11, 13.6, 1.7], [-6.4, 14.8, 1.2], [6, 14.4, 1.1]].map(([x, y, size]) => <Plant key={x} at={[x, y]} size={size} ink={ink} shake={shake} />)}
-    </>
+    </g>
   );
 }
 
@@ -190,10 +190,11 @@ const Drawing = memo(function Drawing({ plan, seen, open, night, names, onGo }) 
     // The rooms only change together with the plan
   }), [plan]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = (id) => id === 'hall' || seen.includes(id);
+  const going = (id, name) => onGo && { role: 'button', tabIndex: 0, 'aria-label': `Go to ${name}`, className: 'group cursor-pointer outline-none', onClick: () => onGo(id), onKeyDown: (event) => ['Enter', ' '].includes(event.key) && onGo(id) };
   const corridors = rooms.filter((room) => room.path);
   return (
     <g fill="none" strokeLinecap="butt">
-      <Garden colors={colors} shake={shaky('garden')} />
+      <Garden colors={colors} shake={shaky('garden')} go={going('garden', 'the garden')} />
       <g strokeLinejoin="miter">
         {corridors.map((room) => <path key={room.id} d={`M${join(room.path)}`} stroke={known(room.id) ? ink : colors.faint} strokeWidth="1.5" />)}
         {corridors.map((room) => <path key={room.id} d={`M${join(room.path)}`} stroke={colors.paper} strokeWidth="1.16" />)}
@@ -202,9 +203,8 @@ const Drawing = memo(function Drawing({ plan, seen, open, night, names, onGo }) 
       {drawn.map(({ room, shake, look, walls: lines, guides: pencil }) => {
         const been = known(room.id);
         const wash = block(room, [-room.half, room.half, 0, room.long]);
-        const go = onGo && { role: 'button', tabIndex: 0, 'aria-label': `Go to ${room.name}`, className: 'group cursor-pointer outline-none', onClick: () => onGo(room.id), onKeyDown: (event) => ['Enter', ' '].includes(event.key) && onGo(room.id) };
         return (
-          <g key={room.id} {...go}>
+          <g key={room.id} {...going(room.id, room.name)}>
             <path d={wash} fill={colors.paper} />
             <path d={wash} fill={WASHES[room.id] || look.wall} fillOpacity={been ? colors.wash : 0.16} transform={`translate(${round(shake(0.12))} ${round(shake(0.12))})`} className="transition-[fill-opacity] group-hover:[fill-opacity:1] group-focus-visible:[fill-opacity:1]" />
             {been && room.id === 'hall' && <Hall ink={ink} shake={shaky('hall')} />}
@@ -315,7 +315,7 @@ export function FullMap({ plan, seen, open, night, here: [x, y, turn], onGo }) {
     frame.current.scrollTo((x - left) * scale - clientWidth / 2, (y - top) * scale - clientHeight / 2);
   }, [scale, x, y, left, top]);
   return (
-    <div ref={frame} className="grid h-[min(78svh,760px)] overflow-auto" style={{ background: colors.paper }}>
+    <div ref={frame} className="grid h-[min(74svh,760px)] overflow-auto" style={{ background: colors.paper }}>
       {scale && (
         <svg width={(right - left) * scale} height={(bottom - top) * scale} viewBox={`${left} ${top} ${right - left} ${bottom - top}`} className="m-auto block max-w-none select-none" role="group" aria-label="Map of the house">
           <Drawing plan={plan} seen={seen} open={open} night={night} names onGo={onGo} />

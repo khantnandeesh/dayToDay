@@ -311,7 +311,7 @@ export function buildHome(kit, mind) {
     ],
     /** Going in or out always leads through the front door. */
     route: (from, to) => (from.z > z === to.z > z ? [to] : [at(0, from.z > z ? z + 1.3 : z - 1.1), at(0, from.z > z ? z - 1.1 : z + 1.3), to]),
-    spawns: { start: facing(at(1.1, 14.5), at(0, 0, 2.1)), vault: facing(at(0, -2), at(0, 4)), drive: facing(at(-3.4, -0.6), at(4, 0)) },
+    spawns: { start: facing(at(1.1, 14.5), at(0, 0, 2.1)), hall: facing(at(0, 3), at(0, -z, 1.5)), vault: facing(at(0, -2), at(0, 4)), drive: facing(at(-3.4, -0.6), at(4, 0)) },
     view: (spot) => follow.forEach((move) => move(spot)),
     tick(delta, time, eye) {
       const { locked } = mind.state;

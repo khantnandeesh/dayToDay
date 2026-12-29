@@ -328,10 +328,12 @@ export default function HousePage() {
   };
   const goTo = (id) => {
     setMap(null);
-    if (id === roomOf(place) || house.current?.busy) return;
-    if (id === 'hall') travel(() => goHome());
-    else if (id === 'vault') travel(() => goHome({ from: 'vault' })); // in front of its door
-    else jump(id === 'drive' ? null : id);
+    const engine = house.current;
+    if (!engine || engine.busy) return;
+    const home = { garden: 'start', hall: 'hall', vault: 'vault' }[id]; // the vault is only as far as its door
+    if (home && place.type === 'home') engine.appear(home);
+    else if (home) travel(() => goHome({ from: home }));
+    else if (id !== roomOf(place)) jump(id === 'drive' ? null : id);
   };
   const onKey = (event) => event.code === 'KeyM' && !event.ctrlKey && !event.metaKey && !event.target.closest?.('input, textarea') && (map ? setMap(null) : !dialog && openMap());
   return (
