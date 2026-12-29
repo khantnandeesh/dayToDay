@@ -14,7 +14,7 @@ const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Walking, looking, using things and moving between places. Knows nothing about vaults or files. */
 export class House {
-  constructor(canvas, { night, still, sound, onAct, onFocus, onVeil }) {
+  constructor(canvas, { library, night, still, sound, onAct, onFocus, onVeil }) {
     this.canvas = canvas;
     this.still = still; // someone who asked their device for less motion
     this.sound = sound;
@@ -25,7 +25,7 @@ export class House {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = night ? 1.05 : 0.92;
 
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.05, 220);
@@ -34,7 +34,8 @@ export class House {
     this.zoom = 0; // 0 is your own eyes, 1 is far behind you, -1 is looking closer
     this.arm = 0;
     this.touches = new Map();
-    this.kit = createKit(night);
+    this.kit = createKit(night, library);
+    this.kit.arrived = () => !this.gone && this.refreshShadows();
     this.walker = buildWalker(this.kit);
     const maker = new THREE.PMREMGenerator(this.renderer);
     const studio = new RoomEnvironment();
@@ -115,7 +116,7 @@ export class House {
     const place = build(this.kit);
     const scene = new THREE.Scene();
     scene.environment = this.surroundings.texture;
-    scene.environmentIntensity = this.kit.night ? 0.22 : 0.38;
+    scene.environmentIntensity = this.kit.night ? 0.24 : 0.5;
     scene.background = new THREE.Color(this.kit.night ? '#0d1424' : '#eef3f5');
     scene.fog = place.fog ? new THREE.Fog(...place.fog) : null;
     scene.add(place.root);

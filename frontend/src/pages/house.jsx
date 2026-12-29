@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useVault } from '@/context/vault';
 import { House } from '@/house/engine';
 import { MAX_FILES, MAX_FOLDERS, buildFolder, buildHome, buildVault } from '@/house/places';
+import { loadLibrary } from '@/house/library';
 import { Sound } from '@/house/sound';
 import { api } from '@/lib/api';
 import { makeCover } from '@/lib/covers';
@@ -36,6 +37,7 @@ export default function HousePage() {
   const [loud, setLoud] = useState(() => localStorage.getItem(SOUND) !== 'off');
   const [sound] = useState(() => new Sound(loud));
   const [waiting, setWaiting] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(null); // 'unlock' or 'setup'
   const [openId, setOpenId] = useState(null);
@@ -146,8 +148,12 @@ export default function HousePage() {
 
   useEffect(() => {
     let engine;
-    try {
+    let left = false;
+    const open = async () => {
+      const [library] = await Promise.all([loadLibrary(setProgress), document.fonts.ready]);
+      if (left) return;
       engine = new House(canvas.current, {
+        library,
         night,
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
         sound,
@@ -155,16 +161,17 @@ export default function HousePage() {
         onFocus: (act) => onFocus(act),
         onVeil: setVeiled,
       });
-    } catch (error) {
+      house.current = engine;
+      if (await engine.enter(buildHome)) setPlace(HOME);
+    };
+    open().catch((error) => {
       console.error(error);
-      queueMicrotask(() => setFailed(true));
-      return undefined;
-    }
-    house.current = engine;
-    document.fonts.ready.then(() => !engine.gone && engine.enter(buildHome)).then(() => setPlace(HOME));
+      if (!left) setFailed(true);
+    });
     return () => {
+      left = true;
       house.current = null;
-      engine.dispose();
+      engine?.dispose();
     };
   }, [night, sound]);
 
@@ -227,7 +234,7 @@ export default function HousePage() {
     <div className="fixed inset-0 overflow-hidden bg-background select-none">
       <canvas ref={canvas} className="block size-full touch-none outline-none" aria-label="A house you can walk through. Everything in it is also on the normal site." />
       <div className={`pointer-events-none absolute inset-0 grid place-items-center bg-background transition-opacity duration-300 motion-reduce:duration-0 ${veiled ? 'opacity-100' : 'opacity-0'}`}>
-        {veiled && <Spinner className="size-5" />}
+        {veiled && (progress < 1 ? <span className="text-sm text-muted-foreground tabular-nums">Opening the house… {Math.round(progress * 100)}%</span> : <Spinner className="size-5" />)}
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 *:pointer-events-auto">

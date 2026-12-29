@@ -1,38 +1,55 @@
 import * as THREE from 'three';
-import { add, ball, box, canvasOf, group, hash, letter, picture, plate, random, ring, rod } from './kit';
+import { add, ball, box, canvasOf, fluted, grounded, group, hash, letter, picture, plate, pool, random, ring, rod } from './kit';
 
 /** Furniture, doors and the little things on the shelves. Everything faces +z. */
 
 // --- Doors ---
 
+/** Muted paints that sit well beside walnut and plaster. */
+const PAINTS = ['#75836f', '#9c6b52', '#50616f', '#b3935c', '#5c4a50', '#4c5f55', '#a08d78', '#3d464f'];
+
 /** Folder doors carry a tab on top, like the folder they stand for. */
 export function folderDoor(kit, parent, name, at, turn, { back = false, order = 0 } = {}) {
   const door = group(parent, at, turn);
-  const color = back ? kit.oak : kit.tint((0.42 + order * 0.382) % 1, 0.34, 0.36);
-  for (const side of [-1, 1]) box(door, [0.09, 2.24, 0.24], kit.walnut, [side * 0.58, 1.12, -0.02]);
-  box(door, [1.28, 0.09, 0.24], kit.walnut, [0, 2.2, -0.02]);
+  const color = back ? kit.walnut : kit.paint(PAINTS[order % PAINTS.length]);
+  // Casing in two steps, on plinth blocks
+  for (const side of [-1, 1]) {
+    box(door, [0.12, 2.2, 0.2], kit.walnut, [side * 0.595, 1.1, -0.04], { round: 0.006 });
+    box(door, [0.045, 2.2, 0.03], kit.walnut, [side * 0.635, 1.1, 0.068], { round: 0.01 });
+    box(door, [0.15, 0.2, 0.05], kit.walnut, [side * 0.605, 0.1, 0.062], { round: 0.008 });
+  }
+  box(door, [1.34, 0.12, 0.2], kit.walnut, [0, 2.215, -0.04], { round: 0.006 });
+  box(door, [1.4, 0.04, 0.12], kit.walnut, [0, 2.29, 0.03], { round: 0.01 });
 
   const leaf = group(door, [-0.55, 0, 0.03]);
-  box(leaf, [1.09, 2.14, 0.055], color, [0.55, 1.08, 0], { round: 0.02 });
-  for (const [y, height] of [[0.55, 0.72], [1.5, 0.86]]) {
-    box(leaf, [0.78, height, 0.02], color, [0.55, y, 0.034], { round: 0.03 });
-    box(leaf, [0.68, height - 0.1, 0.02], color, [0.55, y, 0.044], { round: 0.03 });
+  box(leaf, [1.09, 2.14, 0.05], color, [0.55, 1.08, 0], { round: 0.01 });
+  for (const [y, height] of [[0.52, 0.66], [1.44, 0.98]]) {
+    // A fielded panel: a rim, a groove, and a raised middle
+    for (const side of [-1, 1]) {
+      box(leaf, [0.024, height, 0.022], color, [0.55 + side * 0.37, y, 0.03], { round: 0.008 });
+      box(leaf, [0.764, 0.024, 0.022], color, [0.55, y + (side * height) / 2, 0.03], { round: 0.008 });
+    }
+    box(leaf, [0.62, height - 0.12, 0.024], color, [0.55, y, 0.024], { round: 0.011 });
   }
-  handle(kit, leaf, 0.98, 1.05);
+  box(leaf, [0.045, 0.24, 0.008], kit.brass, [0.985, 1.05, 0.029], { round: 0.004 });
+  rod(leaf, [0.019, 0.019, 0.02], kit.brass, [0.985, 1.09, 0.04], { rotate: [Math.PI / 2, 0, 0] });
+  rod(leaf, [0.009, 0.009, 0.05], kit.brass, [0.985, 1.09, 0.06], { rotate: [Math.PI / 2, 0, 0] });
+  rod(leaf, [0.0095, 0.008, 0.13], kit.brass, [0.925, 1.09, 0.083], { rotate: [0, 0, Math.PI / 2] });
+  ball(leaf, 0.0095, kit.brass, [0.99, 1.09, 0.083]);
+  for (const y of [0.25, 1.08, 1.9]) rod(leaf, [0.012, 0.012, 0.1], kit.brass, [0.004, y, 0.028]);
 
-  const tab = group(door, [0, 2.24, 0.06]);
-  if (!back) box(tab, [0.5, 0.12, 0.06], color, [-0.36, 0.3, 0], { round: 0.03 });
-  box(tab, [1.24, 0.27, 0.07], color, [0, 0.14, 0], { round: 0.03 });
-  plate(tab, name, [1.1, 0.19], [0, 0.14, 0.037]);
+  const tab = group(door, [0, 2.31, 0.05]);
+  if (!back) box(tab, [0.46, 0.1, 0.04], color, [-0.37, 0.27, 0], { round: 0.018 });
+  box(tab, [1.24, 0.25, 0.045], color, [0, 0.125, 0], { round: 0.018 });
+  box(tab, [0.98, 0.17, 0.012], kit.brass, [0, 0.125, 0.025], { round: 0.005 });
+  plate(tab, name, [0.95, 0.142], [0, 0.125, 0.0325]);
+  // A small brass lamp reads the name to you
+  for (const side of [-1, 1]) rod(tab, [0.006, 0.006, 0.16], kit.brass, [side * 0.16, 0.36, 0.06], { rotate: [Math.PI / 2.6, 0, 0] });
+  rod(tab, [0.02, 0.02, 0.5], kit.brass, [0, 0.4, 0.12], { rotate: [0, 0, Math.PI / 2], shadow: false });
+  box(tab, [0.46, 0.008, 0.02], kit.warm, [0, 0.38, 0.118], { shadow: false, round: 0 });
+  pool(kit, tab, [1.5, 1.1], [0, 0.4, 0.036]);
+  grounded(kit, door, [1.4, 0.5], [0, 0.022, 0.14]);
   return { door, leaf, swing: (amount) => { leaf.rotation.y = -amount * 1.75; } };
-}
-
-function handle(kit, leaf, x, y) {
-  for (const side of [1, -1]) {
-    rod(leaf, [0.032, 0.032, 0.012], kit.brass, [x, y, side * 0.034], { rotate: [Math.PI / 2, 0, 0] });
-    rod(leaf, [0.011, 0.011, 0.05], kit.brass, [x, y, side * 0.058], { rotate: [Math.PI / 2, 0, 0] });
-    box(leaf, [0.13, 0.02, 0.02], kit.brass, [x - 0.05, y, side * 0.08], { round: 0.009 });
-  }
 }
 
 export function vaultDoor(kit, parent, at) {
@@ -76,7 +93,7 @@ export function vaultDoor(kit, parent, at) {
     box(hinge, [0.7, 0.16, 0.1], kit.dark, [0.36, y, 0.16], { round: 0.04 });
   }
 
-  const pad = group(holder, [1.95, 0, 0.03]);
+  const pad = group(holder, [1.95, 0, 0.07]);
   box(pad, [0.3, 0.46, 0.07], kit.black, [0, 0, 0], { round: 0.03 });
   const status = plate(pad, 'LOCKED', [0.22, 0.07], [0, 0.155, 0.037], { back: '#1d0d0c', ink: '#ff8a75', glow: 1.1, bold: 700 });
   for (let key = 0; key < 12; key += 1) box(pad, [0.052, 0.045, 0.02], kit.graphite, [-0.07 + (key % 3) * 0.07, 0.07 - Math.floor(key / 3) * 0.066, 0.04], { round: 0.008 });
@@ -101,49 +118,89 @@ export function vaultDoor(kit, parent, at) {
 
 // --- Storage ---
 
-/** A wardrobe with lit shelves. Returns the spot on each shelf where something can stand. */
+/** Shelf lighting: a strip under the shelf above, and its glow down the back. */
+function lit(kit, body, width, y, back) {
+  box(body, [width - 0.1, 0.012, 0.014], kit.warm, [0, y, back + 0.03], { shadow: false, round: 0 });
+  pool(kit, body, [width * 1.1, 0.5], [0, y, back + 0.006]);
+}
+
+/** A walnut wardrobe with fluted doors and lit shelves. Returns the spot on each shelf where something can stand. */
 export function closet(kit, parent, name, at, turn) {
   const [width, height, depth] = [1.7, 2.45, 0.56];
   const body = group(parent, at, turn);
-  box(body, [width, height, 0.04], kit.walnut, [0, height / 2 + 0.06, -depth + 0.02]);
-  for (const side of [-1, 1]) box(body, [0.045, height, depth], kit.walnut, [side * (width / 2 - 0.022), height / 2 + 0.06, -depth / 2]);
-  box(body, [width, 0.05, depth], kit.walnut, [0, 0.085, -depth / 2]);
-  box(body, [width + 0.06, 0.06, depth + 0.05], kit.walnut, [0, height + 0.08, -depth / 2]);
+  box(body, [width, height, 0.03], kit.walnut, [0, height / 2 + 0.06, -depth + 0.015]);
+  box(body, [width - 0.08, height - 0.1, 0.01], kit.linen, [0, height / 2 + 0.06, -depth + 0.034], { round: 0, shadow: false });
+  for (const side of [-1, 1]) {
+    box(body, [0.045, height, depth], kit.walnut, [side * (width / 2 - 0.022), height / 2 + 0.06, -depth / 2], { round: 0.006 });
+    box(body, [0.008, height - 0.1, 0.01], kit.brass, [side * (width / 2 - 0.05), height / 2 + 0.06, -0.02], { round: 0.002 });
+  }
+  box(body, [width, 0.05, depth], kit.walnut, [0, 0.085, -depth / 2], { round: 0.006 });
+  box(body, [width + 0.05, 0.035, depth + 0.05], kit.walnut, [0, height + 0.075, -depth / 2 + 0.01], { round: 0.008 });
+  box(body, [width + 0.1, 0.03, depth + 0.09], kit.walnut, [0, height + 0.108, -depth / 2 + 0.015], { round: 0.012 });
   box(body, [width - 0.1, 0.06, depth - 0.1], kit.black, [0, 0.03, -depth / 2]);
+  box(body, [width - 0.2, 0.01, 0.01], kit.warm, [0, 0.052, -0.05], { shadow: false, round: 0 });
   const spots = [];
   for (let row = 0; row < 4; row += 1) {
     const y = 1.98 - row * 0.57;
-    if (row < 4) box(body, [width - 0.09, 0.028, depth - 0.07], kit.oak, [0, y - 0.15, -depth / 2 - 0.02]);
-    box(body, [width - 0.16, 0.012, 0.02], kit.warm, [0, y + 0.385, -depth + 0.07], { shadow: false, round: 0 });
+    box(body, [width - 0.09, 0.026, depth - 0.07], kit.walnut, [0, y - 0.15, -depth / 2 - 0.02], { round: 0.004 });
+    box(body, [width - 0.1, 0.012, 0.006], kit.brass, [0, y - 0.15, -0.054], { round: 0.002 });
+    lit(kit, body, width, y + 0.39, -depth + 0.04);
     for (let column = 0; column < 3; column += 1) spots.push([-0.52 + column * 0.52, y - 0.135, -depth / 2 + 0.02]);
   }
   const hinges = [-1, 1].map((side) => {
     const hinge = group(body, [(side * width) / 2, 0, 0.02]);
     const x = (-side * width) / 4;
-    box(hinge, [width / 2 - 0.008, height - 0.05, 0.035], kit.walnut, [x, height / 2 + 0.06, 0.012], { round: 0.014 });
-    box(hinge, [width / 2 - 0.2, height - 0.3, 0.012], kit.oak, [x, height / 2 + 0.06, 0.034], { round: 0.005 });
-    rod(hinge, [0.012, 0.012, 0.34], kit.brass, [-side * (width / 2 - 0.07), 1.2, 0.07]);
-    for (const y of [1.06, 1.34]) box(hinge, [0.02, 0.02, 0.05], kit.brass, [-side * (width / 2 - 0.07), y, 0.05], { round: 0.004 });
+    const [across, tall] = [width / 2 - 0.008, height - 0.05];
+    const middle = height / 2 + 0.06;
+    box(hinge, [across, tall, 0.026], kit.walnut, [x, middle, 0.006], { round: 0.006 });
+    for (const edge of [-1, 1]) {
+      box(hinge, [0.07, tall, 0.018], kit.walnut, [x + edge * (across / 2 - 0.035), middle, 0.026], { round: 0.005 });
+      box(hinge, [across, 0.09, 0.018], kit.walnut, [x, middle + edge * (tall / 2 - 0.045), 0.026], { round: 0.005 });
+    }
+    fluted(hinge, across - 0.14, tall - 0.18, kit.walnut, [x, middle, 0.02], { pitch: 0.03 });
+    box(hinge, [across - 0.14, 0.014, 0.022], kit.brass, [x, 1.72, 0.03], { round: 0.003 });
+    // A full-length pull, and brass butt hinges
+    const pull = -side * (width / 2 - 0.035);
+    rod(hinge, [0.009, 0.009, 0.9], kit.brass, [pull, 1.2, 0.07]);
+    for (const y of [0.8, 1.6]) rod(hinge, [0.006, 0.006, 0.045], kit.brass, [pull, y, 0.05], { rotate: [Math.PI / 2, 0, 0] });
+    for (const y of [0.3, 1.25, 2.25]) rod(hinge, [0.01, 0.01, 0.08], kit.brass, [side * 0.002, y, 0.02]);
     return { hinge, side };
   });
-  box(body, [1, 0.2, 0.03], kit.brass, [0, height + 0.24, -0.05], { round: 0.012 });
-  plate(body, name, [0.94, 0.15], [0, height + 0.24, -0.032]);
+  box(body, [0.94, 0.19, 0.03], kit.brass, [0, height + 0.24, -0.05], { round: 0.008 });
+  plate(body, name, [0.9, 0.152], [0, height + 0.24, -0.033]);
+  pool(kit, body, [1.3, 0.8], [0, height + 0.5, -0.03]);
+  grounded(kit, body, [2.3, 1.3], [0, 0, -0.15]);
   return { body, spots, swing: (amount) => { for (const { hinge, side } of hinges) hinge.rotation.y = side * amount * 1.9; } };
 }
 
-export function bookcase(kit, parent, at, turn) {
+const ORNAMENTS = [['vase-tall', 0.85], ['plant', 0.42], ['vase-wide', 0.95], ['books', 0.8], ['vase-brass', 0.55], ['vase-jug', 0.95], ['succulent', 1.3]];
+
+/** Open shelves in walnut, fluted at the sides and lit from within, with a few things kept on top. */
+export function bookcase(kit, parent, at, turn, seed = 1) {
   const [width, height, depth] = [1.8, 2.4, 0.42];
   const body = group(parent, at, turn);
-  box(body, [width, height, 0.03], kit.oak, [0, height / 2, -depth + 0.015]);
-  for (const side of [-1, 1]) box(body, [0.045, height, depth], kit.walnut, [side * (width / 2), height / 2, -depth / 2]);
-  box(body, [width + 0.1, 0.05, depth + 0.03], kit.walnut, [0, height, -depth / 2]);
-  box(body, [width, 0.12, depth - 0.04], kit.walnut, [0, 0.06, -depth / 2 - 0.02]);
+  box(body, [width, height, 0.03], kit.walnut, [0, height / 2, -depth + 0.015]);
+  box(body, [width - 0.04, height - 0.1, 0.01], kit.linen, [0, height / 2 + 0.02, -depth + 0.034], { round: 0, shadow: false });
+  for (const side of [-1, 1]) {
+    box(body, [0.06, height, depth], kit.walnut, [side * (width / 2 + 0.01), height / 2, -depth / 2], { round: 0.006 });
+    fluted(body, depth - 0.08, height - 0.2, kit.walnut, [side * (width / 2 + 0.041), height / 2 + 0.03, -depth / 2], { rotate: [0, (side * Math.PI) / 2, 0] });
+    box(body, [0.008, height - 0.16, 0.008], kit.brass, [side * (width / 2 + 0.01), height / 2 + 0.03, 0.002], { round: 0.002 });
+  }
+  box(body, [width + 0.12, 0.04, depth + 0.03], kit.walnut, [0, height, -depth / 2 + 0.005], { round: 0.008 });
+  box(body, [width + 0.18, 0.025, depth + 0.06], kit.walnut, [0, height + 0.032, -depth / 2 + 0.01], { round: 0.01 });
+  box(body, [width, 0.13, depth - 0.02], kit.walnut, [0, 0.065, -depth / 2 - 0.01], { round: 0.006 });
   const spots = [];
   for (let row = 0; row < 4; row += 1) {
     const y = 1.86 - row * 0.56;
-    box(body, [width - 0.03, 0.035, depth - 0.02], kit.walnut, [0, y - 0.018, -depth / 2 + 0.005]);
+    box(body, [width - 0.03, 0.03, depth - 0.03], kit.walnut, [0, y - 0.016, -depth / 2 - 0.002], { round: 0.004 });
+    lit(kit, body, width, y + 0.505, -depth + 0.04);
     for (let column = 0; column < 3; column += 1) spots.push([-0.57 + column * 0.57, y, -depth / 2 + 0.03]);
   }
+  for (const [index, x] of [-0.58, 0.1, 0.62].entries()) {
+    const [thing, size] = ORNAMENTS[(seed * 3 + index * 2) % ORNAMENTS.length];
+    kit.put(body, thing, [thing === 'books' ? x - 0.2 : x, height + 0.045, -depth / 2], { size, turn: thing === 'books' ? 0 : index * 1.7 });
+  }
+  grounded(kit, body, [2.3, 1], [0, 0, -0.12]);
   return { body, spots };
 }
 
@@ -186,13 +243,10 @@ const VAULT = {
     for (let light = 0; light < 4; light += 1) ball(spot, 0.006, kit.green, [-0.06 + light * 0.04, 0.042, 0.101], { shadow: false });
   },
   wallet(kit, spot) {
-    [[-0.09, 5], [0.03, 8], [0.13, 3]].forEach(([x, count]) => {
-      for (let coin = 0; coin < count; coin += 1) rod(spot, [0.055, 0.055, 0.015, 32], kit.gold, [x + Math.sin(coin * 3) * 0.005, 0.009 + coin * 0.0165, Math.cos(coin * 5) * 0.005 - Math.abs(x) * 0.3]);
-    });
-    const coin = group(spot, [-0.02, 0.075, 0.1]);
-    coin.rotation.set(-0.25, 0.3, 0);
-    rod(coin, [0.07, 0.07, 0.014, 40], kit.gold, [0, 0, 0], { rotate: [Math.PI / 2, 0, 0] });
-    ring(coin, [0.055, 0.005], kit.brass, [0, 0, 0.008]);
+    kit.put(spot, 'chest', [0.02, 0, -0.03], { size: 0.32 });
+    for (let coin = 0; coin < 6; coin += 1) rod(spot, [0.026, 0.026, 0.007, 28], kit.gold, [-0.1 + Math.sin(coin * 3) * 0.004, 0.005 + coin * 0.0076, 0.11]);
+    for (const [x, z] of [[-0.03, 0.12], [0.045, 0.105]]) rod(spot, [0.026, 0.026, 0.007, 28], kit.gold, [x, 0.005, z]);
+    rod(spot, [0.026, 0.026, 0.007, 28], kit.gold, [0.075, 0.018, 0.115], { rotate: [1.1, 0, 0.3] });
   },
   note(kit, spot, name) {
     const cover = kit.tint(hueOf(name), 0.35, 0.32, 0.8);
@@ -266,14 +320,8 @@ const FILES = {
     return add(frame, new THREE.PlaneGeometry(0.32, 0.25), art, [0, 0, 0.017], { shadow: false });
   },
   video(kit, thing) {
-    const reel = group(thing, [0.12, 0.2, -0.06]);
-    reel.rotation.y = 0.25;
-    for (const z of [-0.018, 0.018]) {
-      ring(reel, [0.1, 0.009], kit.steel, [0, 0, z]);
-      for (let spoke = 0; spoke < 5; spoke += 1) box(reel, [0.016, 0.1, 0.006], kit.steel, [Math.sin(spoke * 1.257) * 0.05, Math.cos(spoke * 1.257) * 0.05, z], { rotate: [0, 0, -spoke * 1.257], round: 0.003 });
-    }
-    rod(reel, [0.08, 0.08, 0.026, 40], kit.black, [0, 0, 0], { rotate: [Math.PI / 2, 0, 0] });
-    const screen = group(thing, [0, 0.13, 0.04]);
+    kit.put(thing, 'camera', [0.13, 0, -0.045], { size: 1.75, turn: 0.4 });
+    const screen = group(thing, [-0.035, 0.13, 0.05]);
     screen.rotation.x = -0.12;
     box(screen, [0.37, 0.23, 0.028], kit.black, [0, 0, 0], { round: 0.012 });
     const still = picture(canvasOf(160, 90, (context) => {
@@ -289,18 +337,15 @@ const FILES = {
     return add(screen, new THREE.PlaneGeometry(0.34, 0.2), still, [0, 0, 0.0155], { shadow: false });
   },
   audio(kit, thing, name) {
-    const record = group(thing, [0.03, 0.165, 0.02]);
-    record.rotation.x = -0.15;
-    rod(record, [0.15, 0.15, 0.007, 56], kit.black, [0, 0, 0], { rotate: [Math.PI / 2, 0, 0] });
-    for (const radius of [0.075, 0.095, 0.115, 0.135]) ring(record, [radius, 0.0012], kit.graphite, [0, 0, 0.004], { shadow: false });
-    rod(record, [0.052, 0.052, 0.009, 32], kit.tint(hueOf(name), 0.55, 0.55), [0, 0, 0], { rotate: [Math.PI / 2, 0, 0] });
-    box(thing, [0.3, 0.3, 0.018], kit.tint(hueOf(name), 0.4, 0.36), [-0.04, 0.155, -0.035], { rotate: [-0.15, 0, 0], round: 0.004 });
+    kit.put(thing, 'cassette', [0.075, 0.112, 0.05], { size: 1, turn: -0.25 });
+    const sleeve = group(thing, [-0.05, 0.155, -0.02]);
+    sleeve.rotation.x = -0.12;
+    box(sleeve, [0.29, 0.29, 0.012], kit.tint(hueOf(name), 0.35, 0.36, 0.8), [0, 0, 0], { round: 0.003 });
+    rod(sleeve, [0.135, 0.135, 0.005, 56], kit.black, [0.07, 0, -0.01], { rotate: [Math.PI / 2, 0, 0] });
+    ring(sleeve, [0.075, 0.004], kit.gold, [-0.03, 0.02, 0.007], { shadow: false });
   },
   archive(kit, thing) {
-    box(thing, [0.3, 0.2, 0.22], kit.oak, [0, 0.11, 0], { round: 0.004 });
-    for (const y of [0.03, 0.11, 0.19]) box(thing, [0.32, 0.055, 0.236], kit.deck, [0, y, 0], { round: 0.006 });
-    for (const x of [-0.135, 0.135]) box(thing, [0.04, 0.22, 0.25], kit.walnut, [x, 0.112, 0], { round: 0.006 });
-    box(thing, [0.05, 0.06, 0.012], kit.brass, [0, 0.13, 0.124], { round: 0.008 });
+    kit.put(thing, 'crate', [0, 0, 0], { size: 0.44 });
   },
   text(kit, thing, name) {
     const next = random(hash(name));
@@ -318,8 +363,7 @@ const FILES = {
     add(thing, new THREE.BoxGeometry(0.22, 0.22, 0.22), letter('Aa', css(hueOf(name), 35, 40)), [0, 0.112, 0], { rotate: [0, 0.4, 0] });
   },
   other(kit, thing) {
-    box(thing, [0.3, 0.19, 0.24], kit.card, [0, 0.097, 0], { round: 0.004 });
-    box(thing, [0.055, 0.194, 0.244], kit.linen, [0, 0.097, 0], { round: 0 });
+    kit.put(thing, 'carton', [0, 0.005, 0], { size: 0.68, turn: 0.35 });
   },
 };
 FILES.photo = FILES.image;
@@ -351,77 +395,89 @@ export function driveFile(kit, parent, file, kind, at) {
 // --- Furniture ---
 
 export function plant(kit, parent, at, size = 1) {
-  const body = group(parent, at);
-  body.scale.setScalar(size);
-  rod(body, [0.2, 0.14, 0.34, 32], kit.pot, [0, 0.17, 0]);
-  ring(body, [0.195, 0.018], kit.pot, [0, 0.34, 0], { rotate: [Math.PI / 2, 0, 0] });
-  rod(body, [0.18, 0.18, 0.02], kit.soil, [0, 0.33, 0]);
-  const next = random(hash(at.join()));
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0).quadraticCurveTo(0.11, 0.2, 0, 0.5).quadraticCurveTo(-0.11, 0.2, 0, 0);
-  for (let index = 0; index < 22; index += 1) {
-    const leaf = new THREE.ShapeGeometry(shape, 10);
-    const spots = leaf.attributes.position;
-    for (let point = 0; point < spots.count; point += 1) spots.setZ(point, -(spots.getY(point) ** 2) * 0.9 + Math.abs(spots.getX(point)) * 0.5);
-    leaf.computeVertexNormals();
-    const stem = group(body, [0, 0.33 + next() * 0.28, 0], index * 2.4);
-    add(stem, leaf, kit.leaf, [0, 0, 0.02], { rotate: [0.35 + next() * 0.75, 0, 0] }).scale.setScalar(0.75 + next() * 0.65);
-  }
-  rod(body, [0.014, 0.022, 0.5], kit.soil, [0, 0.52, 0]);
-  return body;
+  const small = size < 1;
+  grounded(kit, parent, [0.9 * size, 0.9 * size], at);
+  return kit.put(parent, small ? 'plant' : 'tree', at, { size: small ? 0.85 : size * 0.95, turn: hash(at.join()) % 6 });
 }
 
-export function pendant(kit, parent, at, drop = 0.9) {
-  const body = group(parent, at);
-  rod(body, [0.05, 0.05, 0.03], kit.brass, [0, -0.015, 0], { shadow: false });
-  rod(body, [0.005, 0.005, drop], kit.black, [0, -drop / 2, 0], { shadow: false });
-  add(body, new THREE.LatheGeometry([[0.03, 0.16], [0.07, 0.14], [0.2, 0.03], [0.24, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 48), new THREE.MeshStandardMaterial({ color: '#33383d', roughness: 0.4, metalness: 0.4, side: THREE.DoubleSide }), [0, -drop - 0.14, 0], { shadow: false });
-  ball(body, 0.07, kit.warm, [0, -drop - 0.1, 0], { shadow: false });
-  return body;
-}
+export const pendant = (kit, parent, [x, y, z], size = 1) => kit.put(parent, 'lamp', [x, y - 1.165 * size, z], { size });
 
+/** Deep, rounded and covered in bouclé. */
 export function sofa(kit, parent, at, turn) {
   const body = group(parent, at, turn);
-  box(body, [2.1, 0.2, 0.85], kit.linen, [0, 0.26, 0], { round: 0.06 });
-  for (const x of [-0.5, 0.5]) {
-    box(body, [0.96, 0.19, 0.76], kit.linen, [x, 0.43, 0.05], { round: 0.075 });
-    box(body, [0.94, 0.46, 0.2], kit.linen, [x, 0.68, -0.29], { round: 0.09, rotate: [-0.16, 0, 0] });
+  const soft = { steps: 5 };
+  box(body, [2.25, 0.2, 0.92], kit.boucle, [0, 0.24, 0], { round: 0.08, ...soft });
+  box(body, [2.25, 0.5, 0.26], kit.boucle, [0, 0.52, -0.34], { round: 0.12, ...soft });
+  for (const side of [-1, 1]) box(body, [0.26, 0.42, 0.92], kit.boucle, [side * 1.05, 0.42, 0], { round: 0.12, ...soft });
+  for (const x of [-0.46, 0.46]) {
+    box(body, [0.91, 0.17, 0.72], kit.boucle, [x, 0.42, 0.08], { round: 0.07, puff: 0.025, ...soft });
+    box(body, [0.88, 0.42, 0.18], kit.boucle, [x, 0.69, -0.2], { round: 0.08, puff: 0.04, rotate: [-0.2, 0, 0], ...soft });
   }
-  for (const side of [-1, 1]) box(body, [0.2, 0.46, 0.86], kit.linen, [side * 1.08, 0.42, 0], { round: 0.08 });
-  box(body, [0.42, 0.42, 0.14], kit.cloth, [-0.72, 0.68, -0.08], { round: 0.065, rotate: [-0.3, 0.35, 0.1] });
-  box(body, [0.38, 0.38, 0.13], kit.tint(0.05, 0.45, 0.55, 1), [0.74, 0.66, -0.08], { round: 0.06, rotate: [-0.3, -0.35, -0.12] });
-  for (const x of [-0.95, 0.95]) for (const z of [-0.32, 0.32]) rod(body, [0.022, 0.014, 0.16], kit.walnut, [x, 0.08, z]);
+  box(body, [0.46, 0.46, 0.12], kit.cloth, [-0.72, 0.69, -0.02], { round: 0.055, puff: 0.05, rotate: [-0.34, 0.3, 0.12], ...soft });
+  box(body, [0.4, 0.4, 0.11], kit.paint('#9c6b52'), [-0.42, 0.66, 0.07], { round: 0.05, puff: 0.05, rotate: [-0.4, 0.1, -0.1], ...soft });
+  box(body, [0.52, 0.32, 0.12], kit.linen, [0.7, 0.63, 0], { round: 0.055, puff: 0.05, rotate: [-0.36, -0.28, 0.05], ...soft });
+  // A throw over one arm
+  box(body, [0.3, 0.016, 0.5], kit.cloth, [1.05, 0.638, 0.08], { round: 0.007 });
+  box(body, [0.016, 0.36, 0.5], kit.cloth, [1.19, 0.46, 0.08], { round: 0.007 });
+  for (const x of [-0.98, 0.98]) for (const z of [-0.36, 0.36]) rod(body, [0.024, 0.018, 0.15], kit.walnut, [x, 0.075, z]);
+  grounded(kit, body, [2.9, 1.6], [0, 0.012, 0]);
   return body;
 }
 
 export function table(kit, parent, at) {
   const body = group(parent, at);
-  rod(body, [0.46, 0.46, 0.035, 64], kit.oak, [0, 0.38, 0]);
-  for (let leg = 0; leg < 3; leg += 1) {
-    const holder = group(body, [0, 0, 0], leg * 2.094);
-    rod(holder, [0.018, 0.013, 0.38], kit.walnut, [0, 0.19, 0.29], { rotate: [-0.18, 0, 0] });
-  }
-  box(body, [0.27, 0.035, 0.2], kit.tint(0.58, 0.3, 0.4), [-0.12, 0.415, 0.05], { rotate: [0, 0.3, 0], round: 0.004 });
-  box(body, [0.23, 0.03, 0.17], kit.tint(0.08, 0.5, 0.55), [-0.11, 0.448, 0.05], { rotate: [0, 0.05, 0], round: 0.004 });
+  kit.put(body, 'table', [0, 0, 0], { size: 0.8 });
+  const top = 0.395;
+  box(body, [0.27, 0.03, 0.2], kit.paint('#50616f'), [-0.14, top + 0.015, 0.08], { rotate: [0, 0.3, 0], round: 0.004 });
+  box(body, [0.23, 0.026, 0.17], kit.paint('#b3935c'), [-0.13, top + 0.044, 0.08], { rotate: [0, 0.05, 0], round: 0.004 });
+  kit.put(body, 'succulent', [0.2, top, -0.12], { size: 0.8 });
   const cup = [[0.028, 0], [0.036, 0.01], [0.04, 0.07], [0.036, 0.07], [0.032, 0.012], [0, 0.012]].map(([x, y]) => new THREE.Vector2(x, y));
-  add(body, new THREE.LatheGeometry(cup, 32), kit.white, [0.17, 0.4, 0.1]);
-  ring(body, [0.022, 0.005], kit.white, [0.217, 0.436, 0.1]);
+  add(body, new THREE.LatheGeometry(cup, 32), kit.white, [0.14, top, 0.18]);
+  ring(body, [0.022, 0.005], kit.white, [0.187, top + 0.036, 0.18]);
+  grounded(kit, body, [1.5, 1.5], [0, 0.012, 0]);
   return body;
 }
 
 export function rug(kit, parent, [width, depth], at) {
-  box(parent, [width, 0.016, depth], kit.cloth, at, { round: 0.008 });
-  box(parent, [width - 0.3, 0.018, depth - 0.3], kit.linen, [at[0], at[1] + 0.001, at[2]], { round: 0.008 });
+  box(parent, [width, 0.02, depth], kit.boucle, at, { round: 0.009 });
+  for (const inset of [0.12, 0.17]) {
+    for (const side of [-1, 1]) {
+      box(parent, [width - inset * 2, 0.004, 0.018], kit.cloth, [at[0], at[1] + 0.0105, at[2] + side * (depth / 2 - inset)], { round: 0, shadow: false });
+      box(parent, [0.018, 0.004, depth - inset * 2], kit.cloth, [at[0] + side * (width / 2 - inset), at[1] + 0.0105, at[2]], { round: 0, shadow: false });
+    }
+  }
+}
+
+/** Linen in soft folds, on a brass rail. `at` is the middle of the rail. */
+export function curtain(kit, parent, width, height, at, turn) {
+  const holder = group(parent, at, turn);
+  rod(holder, [0.012, 0.012, width], kit.brass, [0, 0, 0], { rotate: [0, 0, Math.PI / 2] });
+  for (const side of [-1, 1]) ball(holder, 0.024, kit.brass, [(side * width) / 2, 0, 0]);
+  const wide = width * 0.2;
+  for (const side of [-1, 1]) {
+    const cloth = new THREE.PlaneGeometry(wide, height, 70, 12);
+    const { position, uv } = cloth.attributes;
+    for (let index = 0; index < position.count; index += 1) {
+      const x = position.getX(index) / wide;
+      const down = 0.5 - position.getY(index) / height;
+      position.setZ(index, Math.sin(x * 34 + side) * (0.026 + down * 0.012) + Math.sin(x * 13) * 0.012 * down);
+      position.setX(index, position.getX(index) * (1 - Math.sin(down * Math.PI) * 0.06));
+      uv.setXY(index, uv.getX(index) * wide * 2.2, uv.getY(index) * height);
+    }
+    cloth.computeVertexNormals();
+    add(holder, cloth, kit.drape, [side * (width / 2 - wide / 2 - 0.03), -height / 2, 0]);
+  }
 }
 
 export function painting(kit, parent, at, turn, [width, height], seed) {
   const body = group(parent, at, turn);
   const next = random(seed);
-  box(body, [width + 0.08, height + 0.08, 0.035], kit.walnut, [0, 0, 0.018], { round: 0.006 });
+  box(body, [width + 0.1, height + 0.1, 0.04], kit.walnut, [0, 0, 0.02], { round: 0.008 });
+  box(body, [width + 0.03, height + 0.03, 0.044], kit.brass, [0, 0, 0.02], { round: 0.004 });
   const art = canvasOf(384, Math.round((384 * height) / width), (context, across, down) => {
     context.fillStyle = '#efe6d6';
     context.fillRect(0, 0, across, down);
-    const colors = ['#c9785a', '#7f8e7c', '#d9b36c', '#46525e', '#b9c4bd'];
+    const colors = ['#a9654a', '#6f7d69', '#c69c55', '#3f4a54', '#c9b79c'];
     for (let shape = 0; shape < 6; shape += 1) {
       context.fillStyle = colors[Math.floor(next() * colors.length)];
       context.globalAlpha = 0.88;
@@ -430,5 +486,5 @@ export function painting(kit, parent, at, turn, [width, height], seed) {
       context.fill();
     }
   });
-  add(body, new THREE.PlaneGeometry(width, height), picture(art), [0, 0, 0.037], { shadow: false });
+  add(body, new THREE.PlaneGeometry(width, height), picture(art), [0, 0, 0.0435], { shadow: false });
 }

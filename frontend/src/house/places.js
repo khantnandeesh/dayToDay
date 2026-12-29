@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { add, ball, box, group, plate, random, ring, rod, wall } from './kit';
-import { bookcase, closet, driveFile, folderDoor, painting, pendant, plant, rug, sofa, table, vaultDoor, vaultItem } from './objects';
+import { add, ball, box, fluted, grounded, group, plate, pool, random, ring, rod, soften, wall } from './kit';
+import { bookcase, closet, curtain, driveFile, folderDoor, painting, pendant, plant, rug, sofa, table, vaultDoor, vaultItem } from './objects';
 
 /**
  * Each place returns { root, blocks, bounds, acts, spawns, tick }.
@@ -71,7 +71,7 @@ export function buildHome(kit) {
   add(root, new THREE.BoxGeometry(W + 0.7, 0.2, D + 0.7), kit.stone, [0, -0.09, 0]);
   wall(root, W, H, kit.plaster, [0, 0, z], Math.PI, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
   wall(root, W + T * 2, H + 0.1, kit.outside, [0, 0, z + T], 0, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
-  wall(root, W, H, kit.plaster, [0, 0, -z], 0, [{ x: 0, y: 1.42, radius: 1.21 }]);
+  wall(root, W, H, kit.limewash, [0, 0, -z], 0, [{ x: 0, y: 1.42, radius: 1.21 }]);
   wall(root, D, H, kit.plaster, [-x, 0, 0], LEFT, [{ x: 0.6, width: 1.1, height: 2.15 }]);
   const side = { x: 0.4, y: 0.75, width: 3, height: 1.65 };
   wall(root, D, H, kit.plaster, [x, 0, 0], RIGHT, [side], T / 2);
@@ -108,14 +108,30 @@ export function buildHome(kit) {
   // Inside
   rug(kit, root, [3.4, 2.4], [2.6, 0.03, 0.5]);
   sofa(kit, root, [4.35, 0.02, 0.5], RIGHT);
-  table(kit, root, [2.85, 0.03, 0.5]);
+  table(kit, root, [2.75, 0.04, 0.5]);
+  kit.put(root, 'chair', [2.1, 0.04, 2.35], { size: 0.92, turn: 2.5 });
+  grounded(kit, root, [1.4, 1.4], [2.1, 0.022, 2.35]);
+  soften(kit, root, W, D, H);
+  for (const place of windows) curtain(kit, root, 2.7, 2.5, [place.x, 2.72, z - 0.13], 0);
+  curtain(kit, root, 3.7, 2.5, [x - 0.13, 2.72, 0.4], LEFT);
+  // Slatted walnut either side of the vault, lit along its edges
+  for (const side of [-1, 1]) {
+    fluted(root, 0.95, H - 0.2, kit.walnut, [side * 2.02, H / 2, -z + 0.04]);
+    for (const edge of [-1, 1]) {
+      box(root, [0.03, H - 0.2, 0.075], kit.walnut, [side * 2.02 + edge * 0.49, H / 2, -z + 0.037], { round: 0.004 });
+      box(root, [0.008, H - 0.24, 0.012], kit.warm, [side * 2.02 + edge * 0.512, H / 2, -z + 0.02], { round: 0, shadow: false });
+    }
+    pool(kit, root, [1.6, 2], [side * 2.02, H - 0.05, -z + 0.06]);
+  }
+  kit.put(root, 'bust', [-4.35, 1.02, -z + 0.4], { size: 0.95, turn: 0.5 });
+  box(root, [0.34, 1, 0.34], kit.limewash, [-4.35, 0.52, -z + 0.4], { round: 0.01 });
+  grounded(kit, root, [0.9, 0.9], [-4.35, 0.022, -z + 0.4]);
   plant(kit, root, [-4.4, 0.02, 3.8], 1.35);
-  plant(kit, root, [4.4, 0.02, -3.8], 1.2);
-  plant(kit, root, [4.45, 0.02, 2.4], 0.9);
-  for (const place of [-1.6, 1.8]) pendant(kit, root, [place, H, 0.4], 0.85);
+  plant(kit, root, [4.4, 0.02, 2.75], 1.15);
+  for (const place of [-1.6, 2.7]) pendant(kit, root, [place, H, 0.45], 1.05);
   painting(kit, root, [-3.4, 1.7, -z + 0.002], 0, [1, 1.3], 77);
   painting(kit, root, [-x + 0.002, 1.7, 2.7], LEFT, [1.2, 0.85], 4242);
-  console_(kit, root, [3.35, 0.02, -z + 0.26]);
+  sideboard(kit, root, [3.4, 0.02, -z + 0.27]);
 
   const vault = vaultDoor(kit, root, [0, 1.42, -z + 0.02]);
   box(root, [2.6, 0.06, 0.9], kit.stone, [0, 0.04, -z + 0.42], { round: 0.02 });
@@ -157,7 +173,7 @@ export function buildHome(kit) {
     blocks: [
       [-x - 2.5, -0.75, z - 0.12, z + 0.22], [0.75, x + 0.2, z - 0.12, z + 0.22],
       [-x - 2.5, -x, -z, z], [x, x + 0.25, -z, z],
-      [3.85, 4.9, -0.75, 1.75], [2.4, 3.3, 0.05, 0.95], [2.5, 4.2, -z, -z + 0.5], [-4.75, -4.05, 3.45, 4.2],
+      [3.85, 4.9, -0.75, 1.75], [2.25, 3.25, 0, 1], [2.5, 4.3, -z, -z + 0.5], [1.65, 2.6, 1.9, 2.8], [-4.6, -4.1, -z, -z + 0.65], [-4.75, -4.05, 3.45, 4.2],
     ],
     /** Going in or out always leads through the front door. */
     route: (from, to) => (from.z > z === to.z > z ? [to] : [at(0, from.z > z ? z + 1.3 : z - 1.1), at(0, from.z > z ? z - 1.1 : z + 1.3), to]),
@@ -205,23 +221,18 @@ function roof(kit, root, W, D, H) {
   box(root, [0.94, 0.12, 0.94], kit.roof, [2.6, H + 2.48, -1.8]);
 }
 
-function console_(kit, root, place) {
+/** A low fluted cabinet under an arched mirror, dressed with a few finds. */
+function sideboard(kit, root, place) {
   const body = group(root, place);
-  box(body, [1.5, 0.05, 0.4], kit.oak, [0, 0.8, 0]);
-  box(body, [1.42, 0.18, 0.36], kit.oak, [0, 0.69, 0]);
-  for (const x of [-0.36, 0.36]) ball(body, 0.016, kit.brass, [x, 0.69, 0.19]);
-  for (const x of [-0.68, 0.68]) for (const z of [-0.14, 0.14]) box(body, [0.04, 0.62, 0.04], kit.walnut, [x, 0.31, z]);
-  [[0.05, 0.42], [0.09, 0.3], [0.13, 0.36], [0.035, 0.28], [0.07, 0.34]].reduce((x, [width, height], index) => {
-    box(body, [width - 0.006, height * 0.75, 0.2], kit.tint(index * 0.17, 0.3, 0.5), [x + width / 2, 0.825 + height * 0.375, 0], { round: 0.004 });
-    return x + width;
-  }, -0.6);
-  const vase = [[0.05, 0], [0.1, 0.05], [0.12, 0.14], [0.05, 0.26], [0.045, 0.31], [0.055, 0.33]].map(([x, y]) => new THREE.Vector2(x, y));
-  add(body, new THREE.LatheGeometry(vase, 40), kit.pot, [0.45, 0.825, 0]);
-  for (let stem = 0; stem < 5; stem += 1) {
-    const angle = stem * 1.25;
-    rod(body, [0.004, 0.004, 0.42], kit.leaf, [0.45 + Math.cos(angle) * 0.06, 1.3, Math.sin(angle) * 0.06], { rotate: [Math.sin(angle) * 0.28, 0, -Math.cos(angle) * 0.28] });
-    ball(body, 0.035, kit.tint(0.1, 0.55, 0.72), [0.45 + Math.cos(angle) * 0.12, 1.5, Math.sin(angle) * 0.12]);
-  }
+  kit.put(body, 'cabinet', [0, 0, 0], { size: 0.72 });
+  const top = 0.49;
+  kit.put(body, 'mirror', [0, 1.3, -0.235], { size: 1.5 });
+  kit.put(body, 'vase-wide', [-0.62, top, 0.02], { size: 0.95 });
+  kit.put(body, 'vase-tall', [-0.4, top, -0.04], { size: 0.8 });
+  kit.put(body, 'clock', [0.02, top, 0], { size: 0.95 });
+  kit.put(body, 'books', [0.32, top, -0.02], { size: 0.72 });
+  kit.put(body, 'vase-brass', [0.76, top, 0.05], { size: 0.4 });
+  grounded(kit, body, [2.3, 0.9], [0, 0.006, 0.05]);
 }
 
 function sky(root, night) {
@@ -270,10 +281,17 @@ function sky(root, night) {
   });
 }
 
+const round90 = () => {
+  const geometry = new THREE.CircleGeometry(90, 64);
+  const { uv } = geometry.attributes;
+  for (let index = 0; index < uv.count; index += 1) uv.setXY(index, uv.getX(index) * 180, uv.getY(index) * 180);
+  return geometry;
+};
+
 function garden(kit, root) {
   const { night } = kit;
   const next = random(17);
-  const lawn = walkable(add(root, new THREE.CircleGeometry(90, 64), kit.grass, [0, -0.02, 0], { rotate: [-Math.PI / 2, 0, 0] }));
+  const lawn = walkable(add(root, round90(), kit.grass, [0, -0.02, 0], { rotate: [-Math.PI / 2, 0, 0] }));
   lawn.receiveShadow = true;
   const far = new THREE.MeshStandardMaterial({ color: night ? '#26384a' : '#8fb38a', roughness: 1 });
   for (let hill = 0; hill < 9; hill += 1) seeThrough(ball(root, 1, far, [-72 + hill * 18, -3, -58 - next() * 16])).scale.set(17 + next() * 9, 8 + next() * 8, 13);
@@ -443,6 +461,8 @@ export function buildVault(kit, items, types) {
   }
   box(root, [2.1, 0.012, L - 1.6], kit.linen, [0, 0.008, 0], { round: 0.005 });
 
+  soften(kit, root, W, L, H);
+
   // Way back
   const exit = group(root, [0, 1.42, L / 2 - 0.02], Math.PI);
   const glow = group(exit);
@@ -532,14 +552,15 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
   const place = (list, kind, sides, size) => list.forEach((entry, index) => slots.push({ entry, kind, side: sides[index % sides.length], row: Math.floor(index / sides.length), size }));
   place(doors, 'door', shelves.length ? [-1] : [-1, 1], 1.95);
   place(shelves, 'shelf', doors.length ? [1] : [1, -1], 2.15);
-  const L = Math.max(7.5, ...slots.map((slot) => (slot.row + 1) * slot.size + 4.8));
+  const L = Math.max(8.4, ...slots.map((slot) => (slot.row + 1) * slot.size + 5.4));
   const [W, H] = [6, 3];
   const spotOf = (slot) => L / 2 - 3.8 - slot.size / 2 - slot.row * slot.size;
 
   const holes = { left: [], right: [], start: [{ x: 0, width: 1.1, height: 2.15 }] };
   for (const slot of slots) if (slot.kind === 'door') (slot.side < 0 ? holes.left : holes.right).push({ x: slot.side < 0 ? -spotOf(slot) : spotOf(slot), width: 1.1, height: 2.15 });
   // Each level down has its own paint, so depth can be felt as well as read.
-  const paint = new THREE.MeshStandardMaterial({ map: kit.plaster.map, bumpMap: kit.plaster.bumpMap, bumpScale: 0.5, roughness: 0.95, color: ['#ffffff', '#dfe9e2', '#f1dfcd', '#dbe3ef', '#ecdfe9'][depth % 5] });
+  const paint = kit.plaster.clone();
+  paint.color.set(['#fff6ea', '#e3e6d8', '#f0d9c2', '#dbe0e2', '#e9d9d2'][depth % 5]);
   shell(kit, root, W, L, H, { floor: kit.floor, wall: paint }, holes);
   paint.userData.keepMaps = true;
 
@@ -551,6 +572,20 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
   for (const side of [-1, 1]) if (!slots.some((slot) => slot.side === side && slot.kind === 'door')) box(root, [0.024, 0.12, L], kit.white, [side * (W / 2 - 0.012), 0.06, 0], { shadow: false, round: 0.004 });
   box(root, [W, 0.12, 0.024], kit.white, [0, 0.06, -L / 2 + 0.012], { shadow: false, round: 0.004 });
   rug(kit, root, [1.7, L - 2.6], [0, 0.01, -0.2]);
+  soften(kit, root, W, L, H);
+  for (const side of [-1, 1]) {
+    // Slatted oak along the bottom of the wall, stopping at every door
+    const taken = slots.filter((slot) => slot.side === side).map((slot) => [spotOf(slot) - (slot.kind === 'door' ? 0.68 : 0.98), spotOf(slot) + (slot.kind === 'door' ? 0.68 : 0.98)]).sort((a, b) => a[0] - b[0]);
+    let from = -L / 2;
+    for (const [start, end] of [...taken, [L / 2, L / 2]]) {
+      const width = start - from;
+      if (width > 0.12) {
+        fluted(root, width, 0.95, kit.oak, [side * (W / 2 - 0.03), 0.48, from + width / 2], { rotate: [0, side < 0 ? LEFT : RIGHT, 0] });
+        box(root, [0.07, 0.035, width], kit.walnut, [side * (W / 2 - 0.035), 0.975, from + width / 2], { round: 0.006 });
+      }
+      from = end;
+    }
+  }
 
   const spawns = { start: facing(at(0, L / 2 - 1), at(0, -L / 2, 1.45)) };
   const exit = folderDoor(kit, root, `Back to ${parentName}`, [0, 0, L / 2], Math.PI, { back: true });
@@ -568,7 +603,7 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
       spawns[slot.entry.id] = facing(at(wallX - slot.side * 1.2, z), at(0, z - 2.5, 1.45));
     } else {
       const x = wallX - slot.side * 0.46;
-      const { body, spots } = bookcase(kit, root, [x, 0, z], turn);
+      const { body, spots } = bookcase(kit, root, [x, 0, z], turn, slot.row + depth);
       blocks.push([Math.min(x, wallX), Math.max(x, wallX), z - 0.95, z + 0.95]);
       const stand = at(x - slot.side * 1.95, z, 1.4);
       slot.entry.forEach((file, index) => {
@@ -580,12 +615,29 @@ export function buildFolder(kit, { name, parentName, folders, files, depth }, ki
     }
   }
 
-  if (L > 7) plant(kit, root, [-W / 2 + 0.45, 0, -L / 2 + 0.45], 1.15);
-  painting(kit, root, [0, 1.65, -L / 2 + 0.002], 0, [1.5, 1], (depth + 3) * 991 + name.length);
-  plate(root, slots.length ? name : `${name} is empty`, [1.7, 0.2], [0, 2.5, -L / 2 + 0.02]);
+  // The far wall: an arched niche with a picture in it, between a tree and a chair
+  const end = -L / 2;
+  const arch = new THREE.Shape();
+  arch.moveTo(-1.05, 0.0).lineTo(-1.05, 1.62).absarc(0, 1.62, 1.05, Math.PI, 0, true).lineTo(1.05, 0).closePath();
+  const back = add(root, new THREE.ShapeGeometry(arch, 40), kit.limewash, [0, 0, end + 0.012], { shadow: false });
+  back.receiveShadow = true;
+  const rim = new THREE.CatmullRomCurve3([[-1.05, 0], [-1.05, 0.8], [-1.05, 1.62], ...Array.from({ length: 15 }, (_, index) => [-Math.cos(((index + 1) / 16) * Math.PI) * 1.05, 1.62 + Math.sin(((index + 1) / 16) * Math.PI) * 1.05]), [1.05, 1.62], [1.05, 0.8], [1.05, 0]].map(([px, py]) => new THREE.Vector3(px, py, end + 0.02)));
+  add(root, new THREE.TubeGeometry(rim, 90, 0.028, 10), kit.walnut);
+  pool(kit, root, [2, 2.2], [0, 2.62, end + 0.03]);
+  painting(kit, root, [0, 1.55, end + 0.014], 0, [1.15, 0.85], (depth + 3) * 991 + name.length);
+  plate(root, slots.length ? name : `${name} is empty`, [0.9, 0.13], [0, 0.98, end + 0.025], { back: '#c9a15a', ink: '#2a1d10', rotate: [0, 0, 0] });
+  kit.put(root, 'cabinet', [0, 0.02, end + 0.3], { size: 0.7 });
+  kit.put(root, 'vase-jug', [-0.6, 0.5, end + 0.3], { size: 0.8 });
+  kit.put(root, 'succulent', [0.6, 0.5, end + 0.3], { size: 1.1 });
+  grounded(kit, root, [2.2, 1], [0, 0.02, end + 0.3]);
+  blocks.push([-0.9, 0.9, end, end + 0.55]);
+  plant(kit, root, [-W / 2 + 0.5, 0.01, end + 0.55], 1.1);
+  kit.put(root, 'chair', [W / 2 - 0.75, 0.01, end + 0.85], { size: 0.92, turn: -0.75 });
+  grounded(kit, root, [1.4, 1.4], [W / 2 - 0.75, 0.01, end + 0.85]);
+  blocks.push([-W / 2, -W / 2 + 0.8, end, end + 0.85], [W / 2 - 1.2, W / 2, end, end + 1.35]);
 
-  root.add(new THREE.HemisphereLight(kit.night ? '#a8b8dd' : '#eaf3ff', '#cdb596', kit.night ? 0.9 : 1.35));
-  const day = light(root, 'DirectionalLight', kit.night ? '#c6d4ff' : '#fff4dd', kit.night ? 1.1 : 2.2, [1.2, 10, 1.6]);
+  root.add(new THREE.HemisphereLight(kit.night ? '#a8b8dd' : '#eaf3ff', '#cdb596', kit.night ? 0.7 : 0.95));
+  const day = light(root, 'DirectionalLight', kit.night ? '#c6d4ff' : '#fff4dd', kit.night ? 0.8 : 1.9, [1.2, 10, 1.6]);
   shadows(day, [-L / 2 - 1, L / 2 + 1, -L / 2 - 1, L / 2 + 1, 24]);
   light(root, 'PointLight', '#ffdcae', kit.night ? 12 : 4, [0, 2.4, L / 2 - 2.5], 9);
   light(root, 'PointLight', '#ffdcae', kit.night ? 12 : 4, [0, 2.4, -L / 2 + 2], 9);

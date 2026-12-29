@@ -36,43 +36,6 @@ function texture(canvas, { repeat, color = true } = {}) {
   return map;
 }
 
-const shade = (hex, amount) => `#${new THREE.Color(hex).offsetHSL(0, 0, amount).getHexString()}`;
-
-function grain(context, x, y, width, height, color, next) {
-  context.save();
-  context.beginPath();
-  context.rect(x, y, width, height);
-  context.clip();
-  context.fillStyle = shade(color, (next() - 0.5) * 0.07);
-  context.fillRect(x, y, width, height);
-  for (let line = 0; line < width / 2.2; line += 1) {
-    const start = x + next() * width;
-    const bend = (next() - 0.5) * 10;
-    context.strokeStyle = shade(color, -0.04 - next() * 0.1);
-    context.globalAlpha = 0.1 + next() * 0.28;
-    context.lineWidth = 0.4 + next() * 1.5;
-    context.beginPath();
-    context.moveTo(start, y);
-    context.bezierCurveTo(start + bend, y + height * 0.3, start - bend, y + height * 0.7, start + bend * 0.4, y + height);
-    context.stroke();
-  }
-  context.restore();
-}
-
-const planks = (color, count, seed) =>
-  draw(1024, 1024, (context, width, height) => {
-    const next = random(seed);
-    const size = width / count;
-    for (let column = 0; column < count; column += 1) {
-      const split = height * (0.2 + next() * 0.6);
-      grain(context, column * size, 0, size, split, color, next);
-      grain(context, column * size, split, size, height - split, color, next);
-      context.fillStyle = 'rgba(0,0,0,.4)';
-      context.fillRect(column * size, 0, 2, height);
-      context.fillRect(column * size, split, size, 2);
-    }
-  });
-
 const speckle = (base, seed, strength, dots = 26000) =>
   draw(512, 512, (context, width, height) => {
     const next = random(seed);
@@ -95,28 +58,28 @@ const brushed = () =>
     }
   });
 
-const weave = (first, second) =>
-  draw(512, 512, (context, width) => {
-    const next = random(3);
-    for (let y = 0; y < width; y += 4) {
-      for (let x = 0; x < width; x += 4) {
-        context.fillStyle = shade((x / 4 + y / 4) % 2 ? first : second, (next() - 0.5) * 0.07);
-        context.fillRect(x, y, 4, 4);
-      }
-    }
-  });
-
 /** One set of materials for the whole visit, freed together at the end. */
-export function createKit(night) {
+export function createKit(night, library) {
   const made = [];
   const standard = (options) => {
     const material = new THREE.MeshStandardMaterial(options);
     made.push(material);
     return material;
   };
-  const wood = (color, count, seed, repeat, roughness = 0.62) => {
-    const canvas = planks(color, count, seed);
-    return standard({ map: texture(canvas, { repeat }), bumpMap: texture(canvas, { repeat, color: false }), bumpScale: 0.6, roughness });
+  /** A photographed material. `size` is how many metres one copy covers. */
+  const real = (name, size, { bumps = 1, ...options } = {}) => {
+    const layer = (kind, color) => {
+      const source = library.textures.get(`${name}-${kind}`);
+      if (!source) return null;
+      const map = source.clone();
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(1 / size, 1 / size);
+      map.anisotropy = 8;
+      if (color) map.colorSpace = THREE.SRGBColorSpace;
+      return map;
+    };
+    const { plain, ...rest } = options;
+    return standard({ map: plain ? null : layer('d', true), normalMap: layer('n'), roughnessMap: layer('r'), normalScale: new THREE.Vector2(bumps, bumps), ...rest });
   };
   const rough = (base, seed, repeat, options = {}) => {
     const canvas = speckle(base, seed, 0.09);
@@ -128,36 +91,86 @@ export function createKit(night) {
 
   const kit = {
     night,
-    floor: wood('#b98d5f', 8, 11, [0.42, 0.42], 0.5),
-    oak: wood('#c39a6b', 3, 21, [1, 1]),
-    walnut: wood('#6d4a33', 3, 31, [1, 1], 0.5),
-    cladding: wood('#8d6a4c', 9, 41, [0.5, 0.5], 0.8),
-    deck: wood('#93775b', 6, 51, [0.8, 0.8], 0.8),
-    plaster: rough('#efe9df', 5, [0.5, 0.5]),
-    outside: rough('#f3efe8', 6, [0.4, 0.4]),
-    ceiling: rough('#f6f2ea', 7, [0.4, 0.4]),
-    stone: rough('#a9a59d', 8, [0.8, 0.8]),
-    grass: rough(night ? '#4a6a48' : '#5f8a40', 9, [28, 28], { roughness: 1 }),
+    floor: real('floor', 1.9, { color: new THREE.Color('#fff0dc').multiplyScalar(1.4), roughness: 0.85, bumps: 0.6 }),
+    oak: real('oak', 1.1, { color: '#fff4e6', roughness: 0.9, bumps: 0.5 }),
+    walnut: real('walnut', 1.1, { color: '#b9aca0', roughness: 0.85, bumps: 0.5 }),
+    cladding: real('cedar', 1.6, { color: '#e8cdb0' }),
+    deck: real('cedar', 0.9, { color: '#d9c1a6' }),
+    plaster: real('plaster', 1.4, { color: new THREE.Color('#fff8ee').multiplyScalar(1.35), bumps: 0.55 }),
+    limewash: real('limewash', 2.6, { color: new THREE.Color('#fff0dc').multiplyScalar(2.1), roughness: 1, bumps: 0.5 }),
+    outside: real('plaster', 1.6, { color: '#fffaf0' }),
+    ceiling: real('plaster', 2, { color: new THREE.Color('#fffaf2').multiplyScalar(1.4), bumps: 0.3 }),
+    stone: real('stone', 1.1, { color: new THREE.Color('#fff4e6').multiplyScalar(1.35) }),
+    grass: real('grass', 2.4, { color: night ? '#5f8a55' : '#86b358', roughness: 1 }),
+    boucle: real('boucle', 0.55, { color: '#fffaf2', bumps: 1.4 }),
+    cloth: real('corduroy', 0.3, { color: '#8f9b85', bumps: 1.2 }),
+    linen: real('linen', 0.35, { color: '#f3e6d2', side: THREE.DoubleSide }),
+    drape: real('linen', 0.35, { color: '#fff6e8', side: THREE.DoubleSide, emissive: '#fff1dc', emissiveIntensity: night ? 0.02 : 0.14 }),
+    polished: real('limewash', 2.2, { color: '#6f747c', roughness: 0.42, metalness: 0.15, bumps: 0.2 }),
     soil: rough('#54402f', 10, [2, 2]),
     pot: rough('#c7785a', 12, [1, 1]),
-    cloth: standard({ map: texture(weave('#8b9a88', '#7f8e7c'), { repeat: [2, 2] }), roughness: 1 }),
-    linen: standard({ map: texture(weave('#e2d8c6', '#d6cab5'), { repeat: [2, 2] }), roughness: 1 }),
     steel: metal('#c3c8ce', 0.42),
     dark: metal('#4c5158', 0.55),
     brass: metal('#d2a452', 0.4),
     gold: metal('#ffc34d', 0.36),
     graphite: standard({ color: '#2b2f36', roughness: 0.6, metalness: 0.35 }),
-    polished: standard({ color: '#23262c', roughness: 0.24, metalness: 0.25 }),
     roof: standard({ color: '#3d4148', roughness: 0.55, metalness: 0.35 }),
     white: standard({ color: '#f7f5f0', roughness: 0.5 }),
     black: standard({ color: '#16181c', roughness: 0.4 }),
     paper: standard({ color: '#fbf8f0', roughness: 0.9 }),
-    card: rough('#c59b6d', 13, [2, 2]),
-    leaf: standard({ color: '#5d8a4b', roughness: 0.85, side: THREE.DoubleSide }),
+    leaf: standard({ color: '#4d7a3e', roughness: 0.85, side: THREE.DoubleSide }),
     warm: standard({ color: '#fff1d6', emissive: '#ffca7a', emissiveIntensity: night ? 2.6 : 1.4 }),
     cool: standard({ color: '#eaf3ff', emissive: '#bcd8ff', emissiveIntensity: 1.8 }),
     green: standard({ color: '#5cf09a', emissive: '#2fe07d', emissiveIntensity: 2 }),
     glass: standard({ color: '#dcebf2', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }),
+  };
+
+  /** Painted wood: a flat colour with the grain just showing through. */
+  const paints = new Map();
+  kit.paint = (color) => {
+    if (!paints.has(color)) paints.set(color, real('oak', 0.9, { plain: true, color, roughness: 0.75, bumps: 0.45 }));
+    return paints.get(color);
+  };
+
+  // Light and shade that would be too slow to work out: soft dark in the corners, warm pools near lamps.
+  const fade = (paint) => texture(draw(128, 128, paint));
+  const ghost = (map, options) => {
+    const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, ...options });
+    made.push(material);
+    return material;
+  };
+  kit.corner = ghost(fade((context) => {
+    const dark = context.createLinearGradient(0, 128, 0, 0);
+    [[0, 0.34], [0.25, 0.16], [0.6, 0.04], [1, 0]].forEach(([at, alpha]) => dark.addColorStop(at, `rgba(45,30,18,${alpha})`));
+    context.fillStyle = dark;
+    context.fillRect(0, 0, 128, 128);
+  }), { side: THREE.DoubleSide });
+  kit.under = ghost(fade((context) => {
+    const dark = context.createRadialGradient(64, 64, 20, 64, 64, 64);
+    [[0, 0.5], [0.45, 0.3], [1, 0]].forEach(([at, alpha]) => dark.addColorStop(at, `rgba(35,22,12,${alpha})`));
+    context.fillStyle = dark;
+    context.fillRect(0, 0, 128, 128);
+  }));
+  kit.pool = ghost(fade((context) => {
+    context.scale(0.5, 1);
+    const light = context.createRadialGradient(128, 6, 2, 128, 6, 120);
+    [[0, 0.75], [0.25, 0.36], [0.6, 0.09], [1, 0]].forEach(([at, alpha]) => light.addColorStop(at, `rgba(255,206,140,${alpha})`));
+    context.fillStyle = light;
+    context.fillRect(0, 0, 256, 128);
+  }), { blending: THREE.AdditiveBlending, opacity: night ? 0.8 : 0.5 });
+
+  /** A copy of a scanned piece of furniture, standing at `at`. */
+  kit.put = (parent, name, at = [0, 0, 0], { size = 1, turn = 0 } = {}) => {
+    const holder = group(parent, at, turn);
+    const model = library.ready.get(name);
+    if (model) holder.add(model.clone());
+    else library.models.get(name)?.then((scene) => {
+      if (!scene) return;
+      holder.add(scene.clone());
+      kit.arrived?.();
+    });
+    holder.scale.setScalar(size);
+    return holder;
   };
 
   const colors = new Map();
@@ -169,11 +182,12 @@ export function createKit(night) {
   };
   kit.dispose = () => {
     for (const material of made) {
-      for (const slot of ['map', 'bumpMap', 'roughnessMap']) material[slot]?.dispose();
+      for (const slot of ['map', 'bumpMap', 'roughnessMap', 'normalMap']) material[slot]?.dispose();
       material.dispose();
     }
   };
-  kit.isShared = (material) => made.includes(material);
+  const mine = new Set(made);
+  kit.isShared = (material) => mine.has(material) || made.includes(material) || Boolean(material.userData.shared);
   return kit;
 }
 
@@ -189,9 +203,90 @@ export function add(parent, geometry, material, [x = 0, y = 0, z = 0] = [], { sh
   return mesh;
 }
 
+/** Lay a pattern over a shape at its real size, with the grain running along the longest side of each face. */
+function inMetres(geometry, size) {
+  const { position, normal, uv } = geometry.attributes;
+  const shift = ((size[0] * 7.3 + size[1] * 3.1 + size[2] * 11.7 + seeds++ * 0.37) % 1) * 2;
+  const read = [(index) => position.getX(index), (index) => position.getY(index), (index) => position.getZ(index)];
+  for (let index = 0; index < position.count; index += 1) {
+    const facing = [Math.abs(normal.getX(index)), Math.abs(normal.getY(index)), Math.abs(normal.getZ(index))];
+    const axis = facing.indexOf(Math.max(...facing));
+    const [one, two] = [0, 1, 2].filter((entry) => entry !== axis);
+    const [across, along] = size[one] > size[two] ? [two, one] : [one, two];
+    uv.setXY(index, read[across](index) + shift, read[along](index) + shift * 0.6);
+  }
+  return geometry;
+}
+let seeds = 0;
+
 /** A box with softened edges, which catch the light the way real furniture does. */
-export const box = (parent, [width, height, depth], material, at, { round = 0.012, ...options } = {}) =>
-  add(parent, round ? new RoundedBoxGeometry(width, height, depth, 2, Math.min(round, width / 2.01, height / 2.01, depth / 2.01)) : new THREE.BoxGeometry(width, height, depth), material, at, options);
+export const box = (parent, size, material, at, { round = 0.012, steps = 2, puff = 0, ...options } = {}) => {
+  const [width, height, depth] = size;
+  const geometry = round ? new RoundedBoxGeometry(width, height, depth, steps, Math.min(round, width / 2.01, height / 2.01, depth / 2.01)) : new THREE.BoxGeometry(width, height, depth);
+  inMetres(geometry, size);
+  if (puff) {
+    // Cushions are fuller in the middle.
+    const { position } = geometry.attributes;
+    for (let index = 0; index < position.count; index += 1) {
+      const [x, y, z] = [position.getX(index) / width, position.getY(index) / height, position.getZ(index) / depth];
+      const full = [1 - 4 * x * x, 1 - 4 * y * y, 1 - 4 * z * z].map((value) => Math.max(0, value));
+      position.setXYZ(index, position.getX(index) + x * puff * full[1] * full[2], position.getY(index) + y * 2 * puff * full[0] * full[2], position.getZ(index) + z * 2 * puff * full[0] * full[1]);
+    }
+    geometry.computeVertexNormals();
+  }
+  return add(parent, geometry, material, at, options);
+};
+
+/** A panel of slender half-round slats. */
+export function fluted(parent, width, height, material, at, { pitch = 0.036, rotate } = {}) {
+  const holder = group(parent, at);
+  if (rotate) holder.rotation.set(...rotate);
+  const count = Math.max(1, Math.round(width / pitch));
+  const real = width / count;
+  const slat = new THREE.CylinderGeometry(real * 0.48, real * 0.48, height, 9, 1, true, -Math.PI / 2, Math.PI);
+  const uv = slat.attributes.uv;
+  for (let index = 0; index < uv.count; index += 1) uv.setXY(index, uv.getX(index) * real, uv.getY(index) * height);
+  const slats = new THREE.InstancedMesh(slat, material, count);
+  const [place, color] = [new THREE.Matrix4(), new THREE.Color()];
+  const next = random(count + 7);
+  for (let index = 0; index < count; index += 1) {
+    slats.setMatrixAt(index, place.makeTranslation(-width / 2 + real * (index + 0.5), 0, 0));
+    slats.setColorAt(index, color.setScalar(0.84 + next() * 0.24));
+  }
+  slats.castShadow = false;
+  slats.receiveShadow = true;
+  holder.add(slats);
+  add(holder, new THREE.PlaneGeometry(width, height), material, [0, 0, 0.001], { shadow: false });
+  return holder;
+}
+
+/** Shade where walls meet the floor, the ceiling and each other. */
+export function soften(kit, parent, width, depth, height) {
+  const strip = (length, reach, at, rotate) => add(parent, new THREE.PlaneGeometry(length, reach), kit.corner, at, { shadow: false, rotate }).raycast = () => {};
+  const flat = -Math.PI / 2;
+  const [x, z] = [width / 2, depth / 2];
+  const near = 0.004;
+  for (const side of [-1, 1]) {
+    strip(width, 0.7, [0, 0.026, side * (z - 0.35)], [flat, 0, side < 0 ? Math.PI : 0]);
+    strip(depth, 0.7, [side * (x - 0.35), 0.026, 0], [flat, 0, (side * Math.PI) / 2]);
+    strip(width, 0.5, [0, height - 0.25, side * (z - near)], [0, 0, Math.PI]);
+    strip(depth, 0.5, [side * (x - near), height - 0.25, 0], [0, Math.PI / 2, Math.PI]);
+    for (const end of [-1, 1]) {
+      strip(height, 0.45, [side * (x - 0.225), height / 2, end * (z - near)], [0, 0, (side * Math.PI) / 2]);
+      strip(height, 0.45, [side * (x - near), height / 2, end * (z - 0.225)], [0, Math.PI / 2, (-end * Math.PI) / 2]);
+    }
+  }
+}
+
+/** The dark a heavy thing leaves on the floor under it. */
+export const grounded = (kit, parent, [width, depth], [x, y, z]) => {
+  add(parent, new THREE.PlaneGeometry(width, depth), kit.under, [x, y + 0.006, z], { shadow: false, rotate: [-Math.PI / 2, 0, 0] }).raycast = () => {};
+};
+
+/** Light falling down a surface from a lamp just above it. */
+export const pool = (kit, parent, [width, height], [x, y, z]) => {
+  add(parent, new THREE.PlaneGeometry(width, height), kit.pool, [x, y - height / 2, z], { shadow: false }).raycast = () => {};
+};
 
 export const rod = (parent, [top, bottom, height, sides = 24], material, at, options) =>
   add(parent, new THREE.CylinderGeometry(top, bottom, height, sides), material, at, options);
@@ -273,7 +368,8 @@ export const canvasOf = draw;
 /** Free everything in a room except what other rooms still use. */
 export function release(root, kit) {
   root.traverse((node) => {
-    node.geometry?.dispose();
+    if (!node.geometry?.userData.shared) node.geometry?.dispose();
+    if (node.isInstancedMesh) node.dispose();
     for (const material of [node.material].flat()) {
       if (!material || kit.isShared(material)) continue;
       if (!material.userData.keepMaps) material.map?.dispose();
