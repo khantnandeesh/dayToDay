@@ -1,18 +1,16 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { add, ball, box, canvasOf, fluted, grounded, group, hash, letter, picture, plate, pool, random, ring, rod } from './kit';
+import { ART } from './identity';
+import { add, ball, box, canvasOf, fluted, grounded, group, hash, letter, pad, picture, plate, pool, random, ring, rod } from './kit';
 
 /** Furniture, doors and the little things on the shelves. Everything faces +z. */
 
 // --- Doors ---
 
-/** Muted paints that sit well beside walnut and plaster. */
-const PAINTS = ['#75836f', '#9c6b52', '#50616f', '#b3935c', '#5c4a50', '#4c5f55', '#a08d78', '#3d464f'];
-
-/** Folder doors carry a tab on top, like the folder they stand for. */
-export function folderDoor(kit, parent, name, at, turn, { back = false, order = 0 } = {}) {
+/** Folder doors carry a tab on top, like the folder they stand for, and wear the colour and painting of the room behind. */
+export function folderDoor(kit, parent, name, at, turn, { back = false, look } = {}) {
   const door = group(parent, at, turn);
-  const color = back ? kit.walnut : kit.paint(PAINTS[order % PAINTS.length]);
+  const color = back ? kit.walnut : kit.paint(look.door);
   // Casing in two steps, on plinth blocks
   for (const side of [-1, 1]) {
     box(door, [0.12, 2.2, 0.2], kit.walnut, [side * 0.595, 1.1, -0.04], { round: 0.006 });
@@ -32,6 +30,7 @@ export function folderDoor(kit, parent, name, at, turn, { back = false, order = 
     }
     box(leaf, [0.62, height - 0.12, 0.024], color, [0.55, y, 0.024], { round: 0.011 });
   }
+  if (!back) painting(kit, leaf, [0.55, 1.46, 0.036], 0, look.art[0], Math.min(0.46, 0.62 * ART[look.art[0]]), { slim: true });
   box(leaf, [0.045, 0.24, 0.008], kit.brass, [0.985, 1.05, 0.029], { round: 0.004 });
   rod(leaf, [0.019, 0.019, 0.02], kit.brass, [0.985, 1.09, 0.04], { rotate: [Math.PI / 2, 0, 0] });
   rod(leaf, [0.009, 0.009, 0.05], kit.brass, [0.985, 1.09, 0.06], { rotate: [Math.PI / 2, 0, 0] });
@@ -130,7 +129,7 @@ export function closet(kit, parent, name, at, turn) {
   const [width, height, depth] = [1.7, 2.45, 0.56];
   const body = group(parent, at, turn);
   box(body, [width, height, 0.03], kit.walnut, [0, height / 2 + 0.06, -depth + 0.015]);
-  box(body, [width - 0.08, height - 0.1, 0.01], kit.linen, [0, height / 2 + 0.06, -depth + 0.034], { round: 0, shadow: false });
+  box(body, [width - 0.08, height - 0.1, 0.01], kit.woven('#bfae97'), [0, height / 2 + 0.06, -depth + 0.034], { round: 0, shadow: false });
   for (const side of [-1, 1]) {
     box(body, [0.045, height, depth], kit.walnut, [side * (width / 2 - 0.022), height / 2 + 0.06, -depth / 2], { round: 0.006 });
     box(body, [0.008, height - 0.1, 0.01], kit.brass, [side * (width / 2 - 0.05), height / 2 + 0.06, -0.02], { round: 0.002 });
@@ -177,11 +176,11 @@ export function closet(kit, parent, name, at, turn) {
 const ORNAMENTS = [['vase-tall', 0.85], ['plant', 0.42], ['vase-wide', 0.95], ['books', 0.8], ['vase-brass', 0.55], ['vase-jug', 0.95], ['succulent', 1.3]];
 
 /** Open shelves in walnut, fluted at the sides and lit from within, with a few things kept on top. */
-export function bookcase(kit, parent, at, turn, seed = 1) {
+export function bookcase(kit, parent, at, turn, seed = 1, lining = kit.linen) {
   const [width, height, depth] = [1.8, 2.4, 0.42];
   const body = group(parent, at, turn);
   box(body, [width, height, 0.03], kit.walnut, [0, height / 2, -depth + 0.015]);
-  box(body, [width - 0.04, height - 0.1, 0.01], kit.linen, [0, height / 2 + 0.02, -depth + 0.034], { round: 0, shadow: false });
+  box(body, [width - 0.04, height - 0.1, 0.01], lining, [0, height / 2 + 0.02, -depth + 0.034], { round: 0, shadow: false });
   for (const side of [-1, 1]) {
     box(body, [0.06, height, depth], kit.walnut, [side * (width / 2 + 0.01), height / 2, -depth / 2], { round: 0.006 });
     fluted(body, depth - 0.08, height - 0.2, kit.walnut, [side * (width / 2 + 0.041), height / 2 + 0.03, -depth / 2], { rotate: [0, (side * Math.PI) / 2, 0] });
@@ -480,31 +479,57 @@ export const pendant = (kit, parent, [x, y, z], size = 1) => kit.put(parent, 'la
 /** Deep, rounded and covered in bouclé. */
 export function sofa(kit, parent, at, turn) {
   const body = group(parent, at, turn);
-  const soft = { steps: 5 };
-  box(body, [2.25, 0.2, 0.92], kit.boucle, [0, 0.24, 0], { round: 0.08, ...soft });
-  box(body, [2.25, 0.5, 0.26], kit.boucle, [0, 0.52, -0.34], { round: 0.12, ...soft });
-  for (const side of [-1, 1]) box(body, [0.26, 0.42, 0.92], kit.boucle, [side * 1.05, 0.42, 0], { round: 0.12, ...soft });
-  for (const x of [-0.46, 0.46]) {
-    box(body, [0.91, 0.17, 0.72], kit.boucle, [x, 0.42, 0.08], { round: 0.07, puff: 0.025, ...soft });
-    box(body, [0.88, 0.42, 0.18], kit.boucle, [x, 0.69, -0.2], { round: 0.08, puff: 0.04, rotate: [-0.2, 0, 0], ...soft });
+  pad(body, [2.2, 0.22, 0.9], kit.boucle, [0, 0.25, 0], { round: 0.06, puff: 0 });
+  pad(body, [2.2, 0.54, 0.24], kit.boucle, [0, 0.51, -0.35], { round: 0.11, puff: 0.01 });
+  for (const side of [-1, 1]) pad(body, [0.24, 0.42, 0.92], kit.boucle, [side * 1.06, 0.4, 0], { round: 0.11, puff: 0.01 });
+  for (const x of [-0.47, 0.47]) {
+    pad(body, [0.93, 0.15, 0.74], kit.boucle, [x, 0.425, 0.1], { round: 0.055, puff: 0.03 });
+    pad(body, [0.9, 0.42, 0.14], kit.boucle, [x, 0.68, -0.17], { round: 0.06, puff: 0.05, pinch: 0.02, rotate: [-0.2, 0, 0] });
   }
-  box(body, [0.46, 0.46, 0.12], kit.cloth, [-0.72, 0.69, -0.02], { round: 0.055, puff: 0.05, rotate: [-0.34, 0.3, 0.12], ...soft });
-  box(body, [0.4, 0.4, 0.11], kit.paint('#9c6b52'), [-0.42, 0.66, 0.07], { round: 0.05, puff: 0.05, rotate: [-0.4, 0.1, -0.1], ...soft });
-  box(body, [0.52, 0.32, 0.12], kit.linen, [0.7, 0.63, 0], { round: 0.055, puff: 0.05, rotate: [-0.36, -0.28, 0.05], ...soft });
-  // A throw over one arm
-  box(body, [0.3, 0.016, 0.5], kit.cloth, [1.05, 0.638, 0.08], { round: 0.007 });
-  box(body, [0.016, 0.36, 0.5], kit.cloth, [1.19, 0.46, 0.08], { round: 0.007 });
+  const pillow = { round: 0.02, puff: 0.075, pinch: 0.055 };
+  pad(body, [0.48, 0.48, 0.045], kit.cloth, [-0.7, 0.7, 0.02], { ...pillow, rotate: [-0.36, 0.3, 0.1] });
+  pad(body, [0.4, 0.4, 0.045], kit.woven('#b06a4c'), [-0.4, 0.66, 0.12], { ...pillow, rotate: [-0.42, 0.1, -0.12] });
+  pad(body, [0.54, 0.34, 0.045], kit.linen, [0.68, 0.63, 0.06], { ...pillow, rotate: [-0.38, -0.28, 0.05] });
+  // A throw folded over one arm
+  for (const [step, inset] of [[0, 0], [1, 0.03]]) {
+    const lift = 0.008 + step * 0.013;
+    const drape = new THREE.Shape();
+    const outer = [[0.95, 0.36], [0.945, 0.52], [0.985, 0.6], [1.06, 0.618], [1.14, 0.6], [1.186, 0.52], [1.188, 0.24 + inset]];
+    drape.moveTo(outer[0][0], outer[0][1]);
+    drape.splineThru(outer.slice(1).map(([x, y]) => new THREE.Vector2(x, y)));
+    const points = drape.getPoints(24);
+    const cloth = new THREE.PlaneGeometry(1, 1, points.length - 1, 14);
+    const { position, uv } = cloth.attributes;
+    for (let index = 0; index < position.count; index += 1) {
+      const along = Math.round((position.getX(index) + 0.5) * (points.length - 1));
+      const across = position.getY(index);
+      const fold = Math.sin(across * 21 + step * 2) * 0.003;
+      position.setXYZ(index, points[along].x + (along > 14 ? lift + fold : along < 8 ? -lift - fold : 0), points[along].y + (along > 5 && along < 18 ? lift : 0), 0.1 + across * (0.46 - inset));
+      uv.setXY(index, along * 0.035, across * 0.46);
+    }
+    cloth.computeVertexNormals();
+    const weave = kit.throw;
+    add(body, cloth, weave, [0, 0, 0]);
+  }
   for (const x of [-0.98, 0.98]) for (const z of [-0.36, 0.36]) rod(body, [0.024, 0.018, 0.15], kit.walnut, [x, 0.075, z]);
   grounded(kit, body, [2.9, 1.6], [0, 0.012, 0]);
   return body;
+}
+
+/** A book lying down: covers, a spine and the pages between them. */
+function book(parent, [width, height, depth], cover, pages, at, turn) {
+  const body = group(parent, at, turn);
+  for (const side of [0, 1]) box(body, [width, 0.004, depth], cover, [0, 0.002 + side * (height - 0.004), 0], { round: 0.001 });
+  rod(body, [height / 2, height / 2, depth, 14], cover, [-width / 2, height / 2, 0], { rotate: [Math.PI / 2, 0, 0] });
+  box(body, [width - 0.008, height - 0.008, depth - 0.014], pages, [-0.003, height / 2, 0], { round: 0.001 });
 }
 
 export function table(kit, parent, at) {
   const body = group(parent, at);
   kit.put(body, 'table', [0, 0, 0], { size: 0.8 });
   const top = 0.395;
-  box(body, [0.27, 0.03, 0.2], kit.paint('#50616f'), [-0.14, top + 0.015, 0.08], { rotate: [0, 0.3, 0], round: 0.004 });
-  box(body, [0.23, 0.026, 0.17], kit.paint('#b3935c'), [-0.13, top + 0.044, 0.08], { rotate: [0, 0.05, 0], round: 0.004 });
+  book(body, [0.23, 0.032, 0.3], kit.woven('#3f5a63'), kit.mount, [-0.14, top, 0.06], 0.3);
+  book(body, [0.19, 0.024, 0.25], kit.woven('#b8703f'), kit.mount, [-0.135, top + 0.032, 0.06], 0.08);
   kit.put(body, 'succulent', [0.2, top, -0.12], { size: 0.8 });
   const cup = [[0.028, 0], [0.036, 0.01], [0.04, 0.07], [0.036, 0.07], [0.032, 0.012], [0, 0.012]].map(([x, y]) => new THREE.Vector2(x, y));
   add(body, new THREE.LatheGeometry(cup, 32), kit.white, [0.14, top, 0.18]);
@@ -513,12 +538,12 @@ export function table(kit, parent, at) {
   return body;
 }
 
-export function rug(kit, parent, [width, depth], at) {
-  box(parent, [width, 0.02, depth], kit.boucle, at, { round: 0.009 });
+export function rug(kit, parent, [width, depth], at, { pile = kit.boucle, trim = kit.cloth } = {}) {
+  box(parent, [width, 0.02, depth], pile, at, { round: 0.009 });
   for (const inset of [0.12, 0.17]) {
     for (const side of [-1, 1]) {
-      box(parent, [width - inset * 2, 0.004, 0.018], kit.cloth, [at[0], at[1] + 0.0105, at[2] + side * (depth / 2 - inset)], { round: 0, shadow: false });
-      box(parent, [0.018, 0.004, depth - inset * 2], kit.cloth, [at[0] + side * (width / 2 - inset), at[1] + 0.0105, at[2]], { round: 0, shadow: false });
+      box(parent, [width - inset * 2, 0.004, 0.018], trim, [at[0], at[1] + 0.0105, at[2] + side * (depth / 2 - inset)], { round: 0, shadow: false });
+      box(parent, [0.018, 0.004, depth - inset * 2], trim, [at[0] + side * (width / 2 - inset), at[1] + 0.0105, at[2]], { round: 0, shadow: false });
     }
   }
 }
@@ -528,6 +553,7 @@ export function curtain(kit, parent, width, height, at, turn) {
   const holder = group(parent, at, turn);
   rod(holder, [0.012, 0.012, width], kit.brass, [0, 0, 0], { rotate: [0, 0, Math.PI / 2] });
   for (const side of [-1, 1]) ball(holder, 0.024, kit.brass, [(side * width) / 2, 0, 0]);
+  for (const side of [-1, 1]) rod(holder, [0.008, 0.008, 0.1], kit.brass, [side * (width / 2 - 0.04), 0, -0.05], { rotate: [Math.PI / 2, 0, 0] });
   const wide = width * 0.2;
   for (const side of [-1, 1]) {
     const cloth = new THREE.PlaneGeometry(wide, height, 70, 12);
@@ -540,26 +566,75 @@ export function curtain(kit, parent, width, height, at, turn) {
       uv.setXY(index, uv.getX(index) * wide * 2.2, uv.getY(index) * height);
     }
     cloth.computeVertexNormals();
-    add(holder, cloth, kit.drape, [side * (width / 2 - wide / 2 - 0.03), -height / 2, 0]);
+    const middle = side * (width / 2 - wide / 2 - 0.03);
+    add(holder, cloth, kit.drape, [middle, -height / 2 - 0.035, 0]);
+    for (let hook = 0; hook < 7; hook += 1) ring(holder, [0.019, 0.0028], kit.brass, [middle - wide / 2 + (wide * (hook + 0.5)) / 7, -0.008, 0], { rotate: [0, Math.PI / 2, 0] });
   }
 }
 
-export function painting(kit, parent, at, turn, [width, height], seed) {
-  const body = group(parent, at, turn);
-  const next = random(seed);
-  box(body, [width + 0.1, height + 0.1, 0.04], kit.walnut, [0, 0, 0.02], { round: 0.008 });
-  box(body, [width + 0.03, height + 0.03, 0.044], kit.brass, [0, 0, 0.02], { round: 0.004 });
-  const art = canvasOf(384, Math.round((384 * height) / width), (context, across, down) => {
-    context.fillStyle = '#efe6d6';
-    context.fillRect(0, 0, across, down);
-    const colors = ['#a9654a', '#6f7d69', '#c69c55', '#3f4a54', '#c9b79c'];
-    for (let shape = 0; shape < 6; shape += 1) {
-      context.fillStyle = colors[Math.floor(next() * colors.length)];
-      context.globalAlpha = 0.88;
-      context.beginPath();
-      context.arc(next() * across, down * (0.3 + next() * 0.7), 30 + next() * 90, Math.PI * (next() > 0.5 ? 1 : 0), Math.PI * 2);
-      context.fill();
+/** A clock face that tells the time where you are. */
+export function dial(kit, parent, at, radius) {
+  const body = group(parent, at);
+  const face = canvasOf(512, 512, (context) => {
+    context.fillStyle = '#f3ead6';
+    context.fillRect(0, 0, 512, 512);
+    context.translate(256, 256);
+    context.fillStyle = context.strokeStyle = '#2a2018';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = '600 50px Georgia, serif';
+    ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((hour, index) => {
+      context.save();
+      context.rotate((index * Math.PI) / 6);
+      context.fillText(hour, 0, -186);
+      context.restore();
+    });
+    for (let minute = 0; minute < 60; minute += 1) {
+      context.save();
+      context.rotate((minute * Math.PI) / 30);
+      context.fillRect(-1.5, -238, 3, minute % 5 ? 10 : 18);
+      context.restore();
     }
   });
-  add(body, new THREE.PlaneGeometry(width, height), picture(art), [0, 0, 0.0435], { shadow: false });
+  add(body, new THREE.CircleGeometry(radius, 48), picture(face), [0, 0, 0], { shadow: false });
+  ring(body, [radius, 0.006], kit.brass, [0, 0, 0.002]);
+  const [hours, minutes] = [[0.5, 0.012], [0.8, 0.007]].map(([length, width], index) => {
+    const hand = group(body, [0, 0, 0.004 + index * 0.003]);
+    box(hand, [width, radius * length, 0.002], kit.black, [0, radius * length * 0.42, 0], { round: 0.0005 });
+    return hand;
+  });
+  ball(body, 0.007, kit.brass, [0, 0, 0.008]);
+  return () => {
+    const now = new Date();
+    const minute = now.getMinutes() + now.getSeconds() / 60;
+    minutes.rotation.z = (-minute / 30) * Math.PI;
+    hours.rotation.z = (-(now.getHours() % 12) - minute / 60) * (Math.PI / 6);
+  };
+}
+
+/** A museum painting in a moulded frame. The canvas is blank until the picture lands. */
+export function painting(kit, parent, at, turn, name, width, { slim = false } = {}) {
+  const height = width / ART[name];
+  const body = group(parent, at, turn);
+  const border = slim ? 0.016 : 0.075;
+  const [W, H] = [width + border * 2, height + border * 2];
+  // An outer moulding in two steps, then a thin gilt slip
+  const steps = slim ? [[0.014, 0.016, kit.brass, 0]] : [[0.034, 0.045, kit.walnut, 0.014], [0.018, 0.034, kit.walnut, 0], [0.008, 0.027, kit.brass, -0.006]];
+  for (const [lip, deep, material, out] of steps) {
+    for (const side of [-1, 1]) {
+      box(body, [W + (lip + out) * 2, lip, deep], material, [0, side * (H / 2 + out + lip / 2), deep / 2], { round: 0.004 });
+      box(body, [lip, H + out * 2, deep], material, [side * (W / 2 + out + lip / 2), 0, deep / 2], { round: 0.004 });
+    }
+  }
+  add(body, new THREE.PlaneGeometry(W, H), kit.mount, [0, 0, 0.008], { shadow: false });
+  if (!slim) box(body, [width + 0.012, height + 0.012, 0.004], kit.linen, [0, 0, 0.009], { round: 0, shadow: false });
+  const paint = new THREE.MeshStandardMaterial({ color: '#d9cdb6', roughness: 0.6 });
+  paint.userData.keepMaps = true;
+  const canvas = add(body, new THREE.PlaneGeometry(width, height), paint, [0, 0, 0.0125], { shadow: false });
+  kit.once(kit.library.pictures, `art-${name}`, (map) => {
+    canvas.material.map = map;
+    canvas.material.color.set('#ffffff');
+    canvas.material.needsUpdate = true;
+  });
+  return body;
 }

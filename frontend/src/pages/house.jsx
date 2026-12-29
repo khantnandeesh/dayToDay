@@ -9,6 +9,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { useVault } from '@/context/vault';
 import { House } from '@/house/engine';
+import { identityOf } from '@/house/identity';
 import { MAX_FILES, MAX_FOLDERS, buildFolder, buildHome, buildVault } from '@/house/places';
 import { loadLibrary } from '@/house/library';
 import { Sound } from '@/house/sound';
@@ -59,26 +60,26 @@ export default function HousePage() {
   };
 
   /** Go somewhere: on foot through a door, or straight there from the bar at the top. */
-  const move = async (engine, build, next, { act, from, title }) => {
+  const move = async (engine, build, next, { act, from, title, look }) => {
     const onArrive = () => setPlace(next);
-    if (act) await engine.pass(act, build, { from, title, onArrive, onOpen: () => setWaiting(false) });
+    if (act) await engine.pass(act, build, { from, title, look, onArrive, onOpen: () => setWaiting(false) });
     else if (await engine.enter(build, from)) onArrive();
   };
 
-  const goHome = async (options = {}) => house.current && move(house.current, buildHome, HOME, { title: 'Hall', ...options });
+  const goHome = async (options = {}) => house.current && move(house.current, buildHome, HOME, { title: 'Hall', look: identityOf('hall'), ...options });
 
   const goToFolder = async (id, options = {}) => {
     const engine = house.current;
     const data = await folder(id);
     if (!engine || engine.gone) return;
     const names = ['Drive', ...data.path.map((step) => step.name)];
-    const room = { name: names.at(-1), parentName: names.at(-2) || 'the hall', folders: data.folders, files: data.files, depth: data.path.length };
+    const room = { id, name: names.at(-1), parentName: names.at(-2) || 'the hall', folders: data.folders, files: data.files };
     const build = (kit) => {
       const made = buildFolder(kit, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other');
       dressShelves(engine, made, covers.current);
       return made;
     };
-    await move(engine, build, { type: 'folder', id, path: data.path, hidden: Math.max(0, data.files.length - MAX_FILES) + Math.max(0, data.folders.length - MAX_FOLDERS) }, { title: room.name, ...options });
+    await move(engine, build, { type: 'folder', id, path: data.path, hidden: Math.max(0, data.files.length - MAX_FILES) + Math.max(0, data.folders.length - MAX_FOLDERS) }, { title: room.name, look: identityOf(id), ...options });
   };
 
   const goToVault = async () => {
@@ -112,7 +113,10 @@ export default function HousePage() {
   const onFocus = useEffectEvent((act) => {
     setFocus(act?.label || null);
     // Loading ahead may fail quietly: opening the door asks again.
-    if (act?.run.type === 'folder') folder(act.run.id).catch(() => {});
+    if (act?.run.type === 'folder') {
+      folder(act.run.id).catch(() => {});
+      house.current?.kit.library.fetchFor(identityOf(act.run.id));
+    }
     if (act?.run.type === 'back' && place.path?.length) folder(parentOf()).catch(() => {});
   });
 
@@ -150,7 +154,7 @@ export default function HousePage() {
     let engine;
     let left = false;
     const open = async () => {
-      const [library] = await Promise.all([loadLibrary(setProgress), document.fonts.ready]);
+      const [library] = await Promise.all([loadLibrary(night, setProgress), document.fonts.ready]);
       if (left) return;
       engine = new House(canvas.current, {
         library,

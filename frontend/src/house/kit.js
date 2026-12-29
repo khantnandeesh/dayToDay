@@ -102,10 +102,12 @@ export function createKit(night, library) {
     ceiling: real('plaster', 2, { color: new THREE.Color('#fffaf2').multiplyScalar(1.4), bumps: 0.3 }),
     stone: real('stone', 1.1, { color: new THREE.Color('#fff4e6').multiplyScalar(1.35) }),
     grass: real('grass', 2.4, { color: night ? '#5f8a55' : '#86b358', roughness: 1 }),
-    boucle: real('boucle', 0.55, { color: '#fffaf2', bumps: 1.4 }),
+    boucle: real('boucle', 0.34, { color: '#fffaf2', bumps: 0.9 }),
+    mount: standard({ color: '#f6f1e6', roughness: 0.95 }),
     cloth: real('corduroy', 0.3, { color: '#8f9b85', bumps: 1.2 }),
+    throw: real('corduroy', 0.3, { color: '#8f9b85', bumps: 1.2, side: THREE.DoubleSide }),
     linen: real('linen', 0.35, { color: '#f3e6d2', side: THREE.DoubleSide }),
-    drape: real('linen', 0.35, { color: '#fff6e8', side: THREE.DoubleSide, emissive: '#fff1dc', emissiveIntensity: night ? 0.02 : 0.14 }),
+    drape: real('linen', 0.35, { color: '#dccbb0', side: THREE.DoubleSide, emissive: '#fff1dc', emissiveIntensity: night ? 0.02 : 0.14 }),
     polished: real('limewash', 2.2, { color: '#6f747c', roughness: 0.42, metalness: 0.15, bumps: 0.2 }),
     soil: rough('#54402f', 10, [2, 2]),
     pot: rough('#c7785a', 12, [1, 1]),
@@ -132,6 +134,22 @@ export function createKit(night, library) {
     if (!paints.has(color)) paints.set(color, real('oak', 0.9, { plain: true, color, roughness: 0.75, bumps: 0.45 }));
     return paints.get(color);
   };
+
+  /** Wall paint and woven cloth in any colour. */
+  const dyed = (from, lift = 1) => {
+    const known = new Map();
+    return (color) => {
+      if (!known.has(color)) {
+        const material = from().clone();
+        material.color.set(color).multiplyScalar(lift);
+        made.push(material);
+        known.set(color, material);
+      }
+      return known.get(color);
+    };
+  };
+  kit.wall = dyed(() => kit.plaster, 1.3);
+  kit.woven = dyed(() => kit.linen);
 
   // Light and shade that would be too slow to work out: soft dark in the corners, warm pools near lamps.
   const fade = (paint) => texture(draw(128, 128, paint));
@@ -163,14 +181,63 @@ export function createKit(night, library) {
   /** A copy of a scanned piece of furniture, standing at `at`. */
   kit.put = (parent, name, at = [0, 0, 0], { size = 1, turn = 0 } = {}) => {
     const holder = group(parent, at, turn);
-    const model = library.ready.get(name);
-    if (model) holder.add(model.clone());
-    else library.models.get(name)?.then((scene) => {
-      if (!scene) return;
-      holder.add(scene.clone());
+    kit.once(library.models, name, (scene) => holder.add(scene.clone()));
+    holder.scale.setScalar(size);
+    return holder;
+  };
+
+  /** Do something with a model or picture: now if it is here, otherwise when it lands. */
+  const coming = new Set();
+  kit.once = (from, name, apply) => {
+    const found = from.now.get(name);
+    if (found) {
+      apply(found);
+      return;
+    }
+    const wait = from.get(name).then((late) => {
+      coming.delete(wait);
+      if (!late) return;
+      apply(late);
       kit.arrived?.();
     });
-    holder.scale.setScalar(size);
+    coming.add(wait);
+  };
+  kit.arrivals = () => Promise.all(coming);
+  kit.library = library;
+
+  /** Many copies of one plant, drawn together. Each spot is { x, y, z, turn, size, pick }, and `pick` names a variety. */
+  kit.scatter = (parent, name, spots, { shadow = false } = {}) => {
+    const holder = group(parent);
+    kit.once(library.models, name, (scene) => {
+      const kinds = new Map();
+      for (const spot of spots) {
+        if (!kinds.has(spot.pick)) kinds.set(spot.pick, []);
+        kinds.get(spot.pick).push(spot);
+      }
+      const [put, bounds, middle] = [new THREE.Object3D(), new THREE.Box3(), new THREE.Vector3()];
+      for (const [pick, list] of kinds) {
+        const kind = scene.children.find((child) => child.name.includes(pick));
+        if (!kind) continue;
+        bounds.setFromObject(kind).getCenter(middle);
+        const settle = new THREE.Matrix4().makeTranslation(-middle.x, -Math.max(0, bounds.min.y), -middle.z);
+        kind.traverse((node) => {
+          if (!node.isMesh) return;
+          const base = settle.clone().multiply(node.matrixWorld);
+          const copies = new THREE.InstancedMesh(node.geometry, node.material, list.length);
+          list.forEach(({ x, y = 0, z, turn = 0, size = 1 }, index) => {
+            put.position.set(x, y, z);
+            put.rotation.y = turn;
+            put.scale.setScalar(size);
+            put.updateMatrix();
+            copies.setMatrixAt(index, put.matrix.multiply(base));
+          });
+          copies.castShadow = shadow;
+          copies.receiveShadow = true;
+          copies.raycast = () => {};
+          holder.add(copies);
+        });
+      }
+    });
     return holder;
   };
 
@@ -239,6 +306,45 @@ export const box = (parent, size, material, at, { round = 0.012, steps = 2, puff
 };
 
 /** A panel of slender half-round slats. */
+/** Something soft and stitched: round at the edges, fuller in the middle, and drawn in a little between its corners. */
+export function pad(parent, size, material, at, { round = 0.06, puff = 0.02, pinch = 0, rotate } = {}) {
+  const geometry = new THREE.BoxGeometry(2, 2, 2, 20, 20, 20);
+  const { position, normal, uv } = geometry.attributes;
+  const half = size.map((length) => length / 2);
+  const thin = size.indexOf(Math.min(...size));
+  const [one, two] = [0, 1, 2].filter((axis) => axis !== thin);
+  const spots = new Map();
+  for (let index = 0; index < position.count; index += 1) {
+    // Closer together near the edges, where it curves
+    const spot = [0, 1, 2].map((axis) => Math.sin((position.getComponent(index, axis) * Math.PI) / 2) * half[axis]);
+    const flat = [0, 1, 2].filter((axis) => Math.abs(normal.getComponent(index, axis)) < 0.5);
+    uv.setXY(index, spot[flat[0]], spot[flat[1]]);
+    const core = spot.map((value, axis) => Math.min(Math.max(value, round - half[axis]), half[axis] - round));
+    const away = spot.map((value, axis) => value - core[axis]);
+    const far = Math.hypot(...away) || 1;
+    const [a, b] = [spot[one] / half[one], spot[two] / half[two]];
+    const moved = core.map((value, axis) => value + (away[axis] / far) * round);
+    moved[thin] += (spot[thin] / half[thin]) * puff * ((1 - a * a) * (1 - b * b)) ** 0.6;
+    moved[one] *= 1 - pinch * (1 - b * b);
+    moved[two] *= 1 - pinch * (1 - a * a);
+    position.setXYZ(index, ...moved);
+    const key = moved.map((value) => Math.round(value * 5000)).join();
+    if (!spots.has(key)) spots.set(key, []);
+    spots.get(key).push(index);
+  }
+  geometry.computeVertexNormals();
+  // No seam where two sides meet
+  const [sum, face] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (const same of spots.values()) {
+    if (same.length < 2) continue;
+    sum.set(0, 0, 0);
+    for (const index of same) sum.add(face.fromBufferAttribute(normal, index));
+    sum.normalize();
+    for (const index of same) normal.setXYZ(index, sum.x, sum.y, sum.z);
+  }
+  return add(parent, geometry, material, at, { rotate });
+}
+
 export function fluted(parent, width, height, material, at, { pitch = 0.036, rotate } = {}) {
   const holder = group(parent, at);
   if (rotate) holder.rotation.set(...rotate);

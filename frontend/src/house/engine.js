@@ -32,6 +32,8 @@ export class House {
 
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.05, 220);
     this.camera.rotation.order = 'YXZ';
+    this.scout = this.camera.clone(); // looks into the next place while you walk towards it
+    this.ahead = null;
     this.eye = new THREE.Vector3(0, EYE, 0); // where you are; the camera may hang back from it
     this.zoom = 0; // 0 is your own eyes, 1 is far behind you, -1 is looking closer
     this.arm = 0;
@@ -39,11 +41,10 @@ export class House {
     this.kit = createKit(night, library);
     this.kit.arrived = () => !this.gone && this.refreshShadows();
     this.walker = buildWalker(this.kit);
-    const maker = new THREE.PMREMGenerator(this.renderer);
+    this.maker = new THREE.PMREMGenerator(this.renderer);
     const studio = new RoomEnvironment();
-    this.surroundings = maker.fromScene(studio, 0.04);
+    this.surroundings = this.maker.fromScene(studio, 0.04);
     studio.dispose();
-    maker.dispose();
 
     this.yaw = 0;
     this.pitch = 0;
@@ -98,11 +99,12 @@ export class House {
     release(this.walker.root, this.kit);
     this.kit.dispose();
     this.surroundings.dispose();
+    this.maker.dispose();
     this.renderer.dispose();
   }
 
   resize() {
-    const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
+    const { clientWidth: width, clientHeight: height } = this.canvas.parentElement || {};
     if (!width || !height) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -115,6 +117,9 @@ export class House {
   /** Build a place in a scene of its own and send all of it to the graphics card, before anyone sees it. */
   async prepare(build) {
     const place = build(this.kit);
+    // Give the furniture a moment to arrive, so it is standing there when the door opens.
+    await Promise.race([this.kit.arrivals(), new Promise((done) => setTimeout(done, 3500))]);
+    if (this.gone) return place;
     const scene = new THREE.Scene();
     scene.environment = this.surroundings.texture;
     scene.environmentIntensity = this.kit.night ? 0.24 : 0.5;
@@ -138,19 +143,45 @@ export class House {
     this.renderer.render(scene, camera);
     walker.removeFromParent();
     for (const node of culled) node.frustumCulled = true;
+    this.reflect(place);
+    this.kit.arrivals().then(() => this.reflect(place)); // again, once the last of the furniture is in
     this.refreshShadows();
     if (this.place) this.render(); // in the same frame, so the room above never reaches the screen
     return place;
   }
 
+  /** Photograph the room from its middle, so that polished things show the room they are in. */
+  reflect(place) {
+    if (this.gone || place.gone) return;
+    const { scene, heart = new THREE.Vector3(0, 1.5, 0) } = place;
+    const walker = this.walker.root;
+    const shown = walker.visible;
+    walker.visible = false;
+    scene.environment = this.surroundings.texture;
+    scene.environmentIntensity = this.kit.night ? 0.24 : 0.5;
+    const made = this.maker.fromScene(scene, 0, 0.1, 200, { size: 256, position: heart });
+    walker.visible = shown;
+    place.reflections?.dispose();
+    place.reflections = made;
+    scene.environment = made.texture;
+    scene.environmentIntensity = this.kit.night ? 0.55 : 0.6;
+  }
+
+  /** Free a place nobody is in any more. */
+  discard(place) {
+    place.gone = true;
+    place.reflections?.dispose();
+    release(place.root, this.kit);
+  }
+
   /** Take down where we are, and any passage out of it. */
   leave() {
+    this.ahead = null;
     if (this.passage) release(this.passage.root, this.kit);
     this.passage?.root.removeFromParent();
     this.passage = null;
     if (!this.place) return;
-    this.place.gone = true;
-    release(this.place.root, this.kit);
+    this.discard(this.place);
     this.place = null;
   }
 
@@ -172,7 +203,7 @@ export class House {
     const place = this.gone || trip !== this.trip ? null : await this.prepare(build);
     if (!place) return false;
     if (this.gone || trip !== this.trip) {
-      release(place.root, this.kit);
+      this.discard(place);
       return false;
     }
     this.leave();
@@ -195,7 +226,7 @@ export class House {
   }
 
   /** Go through a door, along the passage behind it, and out of its other end into the next place. */
-  async pass(act, build, { from = 'start', title, onOpen, onArrive }) {
+  async pass(act, build, { from = 'start', title, look: identity, onOpen, onArrive }) {
     if (this.still) {
       const entered = await this.enter(build, from);
       if (entered) onArrive();
@@ -206,56 +237,64 @@ export class House {
     const over = () => this.gone || trip !== this.trip;
     const show = (list, visible) => { for (const part of list || []) if (part) part.visible = visible; };
     if (over()) {
-      release(next.root, this.kit);
+      this.discard(next);
       return;
     }
-    const passage = buildPassage(this.kit, { round: act.round, title });
+    const passage = buildPassage(this.kit, { round: act.round, title, look: identity });
     this.passage = passage;
     passage.surface = act.round ? 'metal' : 'rug';
     const { door } = act;
     const outside = door.localToWorld(new THREE.Vector3(0, 0, 0));
     passage.root.position.set(outside.x, 0.02, outside.z).add(new THREE.Vector3(-Math.sin(door.rotation.y), 0, -Math.cos(door.rotation.y)).multiplyScalar(0.02));
     passage.root.rotation.y = door.rotation.y;
+    show(act.hide, false);
+    this.place.scene.add(passage.root);
+    passage.root.updateMatrixWorld(true);
+
+    // Where the same passage will be in the next place: its far end at the doorway you come out of
+    const arrival = next.acts.find((entry) => entry.door && entry.from === from) || next.acts.find((entry) => entry.door && entry.from === 'start');
+    show(arrival.hide, false);
+    show([arrival.leaf], false);
+    next.root.updateMatrixWorld(true);
+    const facing = arrival.door.rotation.y;
+    const face = arrival.door.getWorldPosition(new THREE.Vector3());
+    const there = new THREE.Object3D();
+    there.rotation.y = facing + Math.PI;
+    there.position.set(face.x, 0.02, face.z).add(new THREE.Vector3(-Math.sin(facing), 0, -Math.cos(facing)).multiplyScalar(LENGTH + THROUGH));
+    there.updateMatrixWorld();
+    this.ahead = { next, across: there.matrixWorld.clone().multiply(passage.root.matrixWorld.clone().invert()) };
+    this.refreshShadows();
+
     onOpen();
     if (act.slow) this.sound.vault();
     else this.sound.door();
-    show(act.hide, false);
-    this.place.scene.add(passage.root);
     const along = (z) => passage.root.localToWorld(new THREE.Vector3(0, 0, z)).setY(EYE);
     const stroll = async (z) => (await this.walk(along(z), along(z - 6), { free: true, roll: true })) && !over();
 
     if (act.swing) await this.tween(act.slow || 0.7, (part) => act.swing(THREE.MathUtils.smootherstep(part, 0, 1)));
     if (over() || !(await stroll(-LENGTH * 0.4))) {
-      if (over()) release(next.root, this.kit);
+      this.ahead = null;
+      if (over()) this.discard(next);
       return;
     }
 
-    // Half way: the place behind goes, the one ahead takes its position at the far door.
-    const arrival = next.acts.find((entry) => entry.door && entry.from === from) || next.acts.find((entry) => entry.door && entry.from === 'start');
-    passage.root.updateMatrixWorld();
+    // Half way, with the way in out of sight: the place behind goes, and you are in the one ahead.
     const here = passage.root.worldToLocal(this.eye.clone());
     const turn = this.yaw - passage.root.rotation.y;
     passage.root.removeFromParent();
     this.passage = null;
     this.leave();
     this.passage = passage;
-    next.root.updateMatrixWorld(true);
-    const facing = arrival.door.rotation.y;
-    const face = arrival.door.getWorldPosition(new THREE.Vector3());
-    passage.root.rotation.y = facing + Math.PI;
-    passage.root.position.set(face.x, 0.02, face.z).add(new THREE.Vector3(-Math.sin(facing), 0, -Math.cos(facing)).multiplyScalar(LENGTH + THROUGH));
+    passage.portal.visible = false;
+    passage.root.rotation.y = there.rotation.y;
+    passage.root.position.copy(there.position);
     passage.root.updateMatrixWorld();
     this.eye.copy(passage.root.localToWorld(here));
     this.yaw = turn + passage.root.rotation.y;
-    show(arrival.hide, false);
-    show([arrival.leaf], false);
     next.scene.add(passage.root);
     this.settle(next);
     onArrive();
 
-    if (act.round) this.sound.slide();
-    else this.sound.door();
-    this.tween(0.95, (part) => passage.open(THREE.MathUtils.smootherstep(part, 0, 1)));
     const reached = await stroll(-LENGTH - THROUGH - 0.75);
     const { point, look } = next.spawns[from] || next.spawns.start;
     if (reached) await this.walk(point, look, { free: true });
@@ -396,6 +435,7 @@ export class House {
     const bob = this.still || !moved ? 0 : Math.sin(this.stride * STRIDE) * 0.022;
     eye.y += ((this.level || EYE) + bob - eye.y) * Math.min(1, delta * 7);
 
+    this.kit.library.sway.value = this.time;
     if (this.place.tick(delta, this.time, eye)) this.refreshShadows();
     this.hangBack(delta, moved);
     this.sound.tick(this.time);
@@ -448,12 +488,38 @@ export class House {
     this.camera.rotation.set(this.pitch - lean * 0.12, this.yaw, 0);
     const [backX, up, backZ] = this.behind();
     this.camera.position.set(x + backX * this.arm, y + up * this.arm, z + backZ * this.arm);
+    this.place.view?.(this.camera.position);
     const fov = this.lens * (1 + Math.min(0, this.zoom) * 0.55);
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
-    this.renderer.render(this.place.scene, this.camera);
+    if (this.ahead) this.renderAhead();
+    else this.renderer.render(this.place.scene, this.camera);
+  }
+
+  /**
+   * In a passage, before the place behind has gone: draw the place ahead first, as seen from where you
+   * will be in it, then this one on top. The passage leaves its far opening clear, so the two join up there.
+   */
+  renderAhead() {
+    const { renderer, camera, place, scout } = this;
+    const { next, across } = this.ahead;
+    camera.updateMatrixWorld();
+    scout.projectionMatrix.copy(camera.projectionMatrix);
+    scout.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    scout.matrix.multiplyMatrices(across, camera.matrixWorld).decompose(scout.position, scout.quaternion, scout.scale);
+    next.view?.(scout.position);
+    const { needsUpdate } = renderer.shadowMap;
+    renderer.render(next.scene, scout);
+    renderer.shadowMap.needsUpdate = needsUpdate;
+    renderer.clearDepth();
+    renderer.autoClear = false;
+    const { background } = place.scene;
+    place.scene.background = null; // a colour here would wipe out what was just drawn
+    renderer.render(place.scene, camera);
+    place.scene.background = background;
+    renderer.autoClear = true;
   }
 
   /** The sharpest picture worth drawing: finer than the screen on plain displays, within reason on huge ones. */

@@ -165,12 +165,6 @@ export class Sound {
     this.tone([58, 1.6, 0.35], { delay: 1.5, slide: 0.8 });
   }
 
-  slide() {
-    if (!this.live) return;
-    this.hiss([700, 1.2, 0.85, 0.24], { slide: 2.2 });
-    this.tone([75, 0.3, 0.45], { delay: 0.75 });
-  }
-
   /** Now and then a bird by day, or a cricket by night. */
   tick(time) {
     if (!this.live || time < this.next) return;
