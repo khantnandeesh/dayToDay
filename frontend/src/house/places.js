@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { moves } from './merge';
 import { add, ball, box, fluted, grounded, group, halo, plate, random, ring, rod, soften, wall } from './kit';
 import { bell, clayLamp, cusped, jaali, jhoola, kalash, mandalaLeaf, matkas, mehrab, pillar, rangoli, rosette, roundFrame, samai, stand, tiles, toran, tulsi, turned, urli } from './craft';
-import { bookcase, closet, curtain, depositBoxes, dial, driveFile, folderDoor, namedBox, painting, pendant, plant, sofa, table, vaultDoor, vaultItem } from './objects';
+import { bookcase, closet, curtain, depositBoxes, dial, driveFile, folderDoor, namedBox, painting, pendant, plant, sofa, switches, table, vaultDoor, vaultItem } from './objects';
+import { openPassage } from './passage';
+import { MAX_FILES, MAX_FOLDERS, arrange } from './plan';
 import { ART, identityOf } from './identity';
 import { passwordHealth } from '@/lib/vault-health';
 
@@ -19,6 +21,73 @@ const at = (x, z, y = EYE) => new THREE.Vector3(x, y, z);
 const facing = (point, look) => ({ point, look });
 const LEFT = Math.PI / 2;
 const RIGHT = -Math.PI / 2;
+
+/** A run of something done on the spot: it is given the house itself, to make sounds and moves with. */
+const doing = (act) => ({ type: 'do', act });
+
+/**
+ * A door that stays as it was left. Open, it shows the passage behind it, and can be closed again.
+ * `id` is the inner of the two rooms it joins, so both of its ends agree. `bare` has no leaf while open.
+ */
+function keepsOpen(kit, root, mind, act, id, seen, bare = false) {
+  const { door, leaf, swing } = act;
+  let beyond = null;
+  if (mind.has('open', id)) {
+    beyond = openPassage(kit, root, door, seen);
+    if (bare) leaf.visible = false;
+    else swing(1);
+  }
+  const close = async (engine) => {
+    mind.mark('open', id, false);
+    engine.sound.door();
+    leaf.visible = true;
+    await engine.tween(0.8, (part) => swing(1 - THREE.MathUtils.smootherstep(part, 0, 1)));
+    beyond.visible = false;
+    engine.refreshShadows();
+  };
+  const { label } = act;
+  Object.assign(act, {
+    label: () => (act.isOpen() ? label.replace(/^Open/, 'Go into') : label),
+    beyond: () => beyond,
+    isOpen: () => mind.has('open', id) && Boolean(beyond),
+    also: () => (act.isOpen() ? { label: 'Close the door', run: doing(close) } : null),
+  });
+  return beyond;
+}
+
+/** The lamps of a room, on or off as they were left. The light that comes from anywhere else stays. */
+function lampsOf(root, kit, mind, id, { halos = true } = {}) {
+  return () => {
+    const on = !mind.has('dark', id);
+    root.traverse((node) => {
+      if (node.isLight) {
+        node.userData.full ??= node.intensity;
+        node.intensity = node.userData.full * (on ? 1 : node.userData.dim ?? 0);
+      } else if (halos && node.material === kit.halo) node.visible = on;
+      else if (/ceiling/.test(node.material?.name)) node.material.emissiveIntensity = on ? node.material.userData.glow : 0;
+    });
+  };
+}
+
+/** The switches by the door, and the lamps themselves, turn the light on and off. */
+function lampActs(kit, root, mind, id, lamps, place, turn, lit) {
+  const plate = switches(kit, root, place, turn);
+  const isOn = () => !mind.has('dark', id);
+  plate.turn(isOn());
+  const act = {
+    label: () => (isOn() ? 'Turn the lamps off' : 'Turn the lamps on'),
+    look: at(place[0], place[2], place[1]),
+    run: doing((engine) => {
+      mind.mark('dark', id, isOn());
+      plate.turn(isOn());
+      engine.sound.click();
+      lit();
+      engine.relight();
+    }),
+  };
+  const back = at(place[0] + Math.sin(turn) * 1.2, place[2] + Math.cos(turn) * 1.2);
+  return [{ ...act, object: plate.body, stand: back, near: 2.6, reach: 2.3 }, ...lamps.map((lamp) => ({ ...act, object: lamp, pointed: true }))];
+}
 
 const noRaycast = () => {};
 const seeThrough = (mesh) => {
@@ -58,7 +127,7 @@ function shadows(lamp, [left, right, bottom, top, far], size = matchMedia('(poin
 
 // --- Garden and hall ---
 
-export function buildHome(kit) {
+export function buildHome(kit, mind) {
   const { night } = kit;
   const root = new THREE.Group();
   const acts = [];
@@ -82,7 +151,7 @@ export function buildHome(kit) {
   wall(root, D, H, kit.plaster, [x, 0, 0], RIGHT, [side], T / 2);
   wall(root, D + T * 2, H + 0.1, ochre, [x + T, 0, 0], LEFT, [{ ...side, x: -0.4 }], T / 2);
   // The passage to Drive runs through this side, so it steps aside while someone is in it.
-  const annex = wall(root, D + T * 2, H + 0.1, ochre, [-x - 2.4, 0, 0], RIGHT);
+  const annex = moves(wall(root, D + T * 2, H + 0.1, ochre, [-x - 2.4, 0, 0], RIGHT));
   box(root, [2.4, H + 0.1, 0.1], ochre, [-x - 1.2, H / 2 + 0.05, z + 0.1], { round: 0 });
   const dado = kit.wall('#9c4a33');
   for (const [from, to] of [[-x - 2.4, -0.86], [0.86, x + T]]) box(root, [to - from, 0.68, 0.02], dado, [(from + to) / 2, 0.34, z + T + 0.012], { round: 0.004 });
@@ -95,7 +164,7 @@ export function buildHome(kit) {
   windowFrame(kit, root, [x + 0.04, side.y, 0.4], LEFT, side, teal);
   roof(kit, root, W, D, H);
 
-  // Front door: opens by itself as you walk up.
+  // Front door: opens by itself as you walk up, unless it was locked.
   const pivot = moves(group(root, [-0.75, 0.02, z + 0.04]));
   for (const place of [-0.8, 0.8]) {
     box(root, [0.14, 2.42, 0.28], kit.walnut, [place, 1.21, z + 0.06]);
@@ -103,24 +172,63 @@ export function buildHome(kit) {
   }
   box(root, [1.78, 0.16, 0.28], kit.walnut, [0, 2.41, z + 0.06]);
   carvedDoor(kit, pivot);
+  const bolt = moves(group(pivot, [1.22, 1.36, -0.066]));
+  rod(bolt, [0.013, 0.013, 0.26], kit.brass, [0, 0, 0], { rotate: [0, 0, Math.PI / 2] });
+  ball(bolt, 0.021, kit.brass, [-0.06, 0, -0.018]);
+  for (const place of [-0.09, 0.1]) box(pivot, [0.03, 0.05, 0.03], kit.brass, [1.22 + place, 1.36, -0.064], { round: 0.006 });
   const entry = { shut: [-0.75, 0.75, z - 0.1, z + 0.2] };
   plate(root, '3D', [0.34, 0.17], [1.22, 1.5, z + T + 0.03], { back: '#5a2418', ink: '#ffdf9e', glow: night ? 0.7 : 0.2 });
   porch(kit, root, z + T);
 
   let outside = true;
-  acts.push({ object: pivot, label: 'Go inside', stand: at(0, 2.6), look: at(0, -z, 1.45), reach: 24, run: { type: 'none' }, enabled: () => outside });
+  acts.push({ object: pivot, label: 'Go inside', stand: at(0, 2.6), look: at(0, -z, 1.45), reach: 24, run: { type: 'none' }, enabled: () => outside && !mind.state.locked });
+  const lock = {
+    object: pivot,
+    label: () => (mind.state.locked ? 'Unlock the front door' : 'Close and lock the front door'),
+    look: at(0, z, 1.35),
+    near: 4.5,
+    run: doing((engine) => {
+      mind.put({ locked: !mind.state.locked });
+      engine.sound.click();
+    }),
+  };
+  acts.push({ ...lock, stand: at(0, z + 1.7), reach: 24, enabled: () => outside && mind.state.locked });
+  acts.push({ ...lock, stand: at(0, z - 1.6), reach: 3.6, enabled: () => !outside });
 
   // Inside
   dhurrie(kit, root, [2.5, 3.4], [2.6, 0.03, 0.5], '#a3432f', LEFT);
   walkway(kit, root, [1.9, 8.2], [0, 0.024, 0.05]);
-  sofa(kit, root, [4.35, 0.02, 0.5], RIGHT);
+  const couch = sofa(kit, root, [4.35, 0.02, 0.5], RIGHT);
   table(kit, root, [2.75, 0.04, 0.5]);
-  kit.put(root, 'chair', [2.1, 0.04, 2.35], { size: 0.92, turn: 2.5 });
+  const chair = kit.put(root, 'chair', [2.1, 0.04, 2.35], { size: 0.92, turn: 2.5 });
   grounded(kit, root, [1.4, 1.4], [2.1, 0.022, 2.35]);
   soften(kit, root, W, D, H);
   const swing = jhoola(kit, root, [-2.95, 0.02, 1.75], H - 0.18);
-  for (const place of windows) curtain(kit, root, 2.7, 2.5, [place.x, 2.72, z - 0.13], 0);
-  curtain(kit, root, 3.7, 2.5, [x - 0.13, 2.72, 0.4], LEFT);
+  const curtains = [
+    ...windows.map((place) => ({ ...curtain(kit, root, 2.7, 2.5, [place.x, 2.72, z - 0.19], 0), look: at(place.x, z, 1.6), stand: at(place.x * 0.72, z - 1.7) })),
+    { ...curtain(kit, root, 3.7, 2.5, [x - 0.19, 2.72, 0.4], LEFT), look: at(x, 0.4, 1.7), stand: at(x - 1.6, 2.2) },
+  ];
+  for (const { holder, look, stand } of curtains) {
+    acts.push({
+      object: holder, look, stand, near: 5.5, reach: 3.4, enabled: () => !outside,
+      label: () => (mind.state.drawn ? 'Open the curtains' : 'Close the curtains'),
+      run: doing((engine) => {
+        mind.put({ drawn: !mind.state.drawn });
+        engine.sound.cloth();
+      }),
+    });
+  }
+  const seat = (object, name, front, sitting, look, extra) => {
+    const place = { front, at: sitting, look, on: false, taken: (on) => { place.on = on; }, ...extra };
+    acts.push({ object, label: `Sit on the ${name}`, look: at(sitting.x, sitting.z, 0.7), reach: 3, enabled: () => !outside && !place.on, run: doing((engine) => engine.sit(place)) });
+    return place;
+  };
+  seat(couch, 'sofa', at(3.55, 2.05), at(4.3, 0.98, 1.16), at(-x, 0.98, 1.3));
+  seat(chair, 'chair', at(2.78, 1.5), at(2.08, 2.38, 1.14), at(4.4, -0.72, 1.1));
+  const [pole, low] = [H - 0.18, 1.2];
+  const swinging = seat(swing, 'swing', at(-2.95, 0.85), at(-2.95, 1.72, low), at(-2.6, -z, 1.2), {
+    sway: () => new THREE.Vector3(0, (pole - low) * (1 - Math.cos(swing.rotation.x)), -(pole - low) * Math.sin(swing.rotation.x)),
+  });
   // A tall lamp burns in a carved niche on each side of the strongroom
   for (const side of [-1, 1]) {
     const niche = group(root, [side * 2.06, 0.02, -z]);
@@ -137,7 +245,9 @@ export function buildHome(kit) {
   box(root, [0.62, 0.1, 0.62], kit.stone, [-1.32, 0.07, 3.85], { round: 0.015 });
   urli(kit, root, [-1.32, 0.12, 3.85], 1.15);
   plant(kit, root, [4.4, 0.02, 2.75], 1.15);
-  pendant(kit, root, [0, H, 0.45], 1.05, { floor: null, reach: 2.6 });
+  const globe = pendant(kit, root, [0, H, 0.45], 1.05, { floor: null, reach: 2.6 });
+  const lamps = lampsOf(root, kit, mind, 'hall', { halos: false });
+  acts.push(...lampActs(kit, root, mind, 'hall', [globe], [1.08, 1.28, z - 0.004], Math.PI, () => lamps()).map((act) => ({ ...act, enabled: () => !outside })));
   painting(kit, root, [-3.4, 1.78, -z + 0.002], 0, 'procession', 0.86);
   painting(kit, root, [-x + 0.002, 1.72, 2.75], LEFT, 'cows', 1.45);
   sideboard(kit, root, [3.4, 0.02, -z + 0.27]);
@@ -147,24 +257,36 @@ export function buildHome(kit) {
   box(root, [2.6, 0.06, 0.9], kit.stone, [0, 0.04, -z + 0.42], { round: 0.02 });
   acts.push({ object: vault.door, label: 'Open the vault', stand: at(0, -1.7), look: at(0, -z, 1.42), reach: 8, enabled: () => !outside, run: { type: 'vault' }, door: vault.door, leaf: vault.leaf, swing: vault.swing, slow: 3, round: true, from: 'vault' });
   const drive = folderDoor(kit, root, 'Drive', [-x, 0.02, -0.6], LEFT, { look: identityOf(null) });
-  acts.push({ object: drive.door, label: 'Open Drive', stand: at(-3.2, -0.6), look: at(-x, -0.6, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, door: drive.door, leaf: drive.leaf, swing: drive.swing, hide: [annex], from: 'drive' });
+  const toDrive = { object: drive.door, label: 'Open Drive', stand: at(-3.2, -0.6), look: at(-x, -0.6, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, door: drive.door, leaf: drive.leaf, swing: drive.swing, from: 'drive' };
+  const indoors = group(root); // what must not be seen from the garden
+  keepsOpen(kit, indoors, mind, toDrive, 'drive', { title: 'Drive', look: identityOf(null) });
+  acts.push(toDrive);
 
   // Light
-  root.add(new THREE.HemisphereLight(night ? '#7f95c9' : '#dfebff', night ? '#2b2a35' : '#e2d9c9', night ? 0.5 : 1.05));
+  const bright = night ? 0.5 : 1.05;
+  const daylight = new THREE.HemisphereLight(night ? '#7f95c9' : '#dfebff', night ? '#2b2a35' : '#e2d9c9', bright);
+  daylight.userData.dim = 1;
+  root.add(daylight);
   const sun = light(root, 'DirectionalLight', night ? '#a9c0ff' : '#fff0d2', night ? 0.9 : 3.4, [9, 13.5, 13]);
+  sun.userData.dim = 1;
   sun.target.position.set(0, 0, 1);
   root.add(sun.target);
   shadows(sun, [-14, 14, -12, 13, 45], 3072);
   light(root, 'PointLight', night ? '#ffd39a' : '#ffe9cc', night ? 17 : 6, [0, 1.95, 0.45], 14);
-  light(root, 'PointLight', '#ffc27a', night ? 3.4 : 2.4, [0, 1.15, -z + 1.5], 5);
-  if (night) light(root, 'PointLight', '#ffc27a', 11, [0, 2, z + 1.3], 9);
+  light(root, 'PointLight', '#ffc27a', night ? 3.4 : 2.4, [0, 1.15, -z + 1.5], 5).userData.dim = 1; // the oil lamps
+  if (night) light(root, 'PointLight', '#ffc27a', 11, [0, 2, z + 1.3], 9).userData.dim = 1; // the porch
 
   const within = (px, pz) => Math.abs(px) < x && Math.abs(pz) < z;
   let open = 0;
+  let drawn = mind.state.drawn ? 1 : 0;
+  let rock = 0.022;
+  for (const { draw } of curtains) draw(drawn);
+  annex.visible = false;
   return {
     root,
     acts,
     vault,
+    lamps,
     heart: new THREE.Vector3(1, 1.5, 0.8),
     air: night ? 'night' : 'day',
     airAt: (spot) => (within(spot.x, spot.z) ? 'room' : night ? 'night' : 'day'),
@@ -192,13 +314,25 @@ export function buildHome(kit) {
     spawns: { start: facing(at(1.1, 14.5), at(0, 0, 2.1)), vault: facing(at(0, -2), at(0, 4)), drive: facing(at(-3.4, -0.6), at(4, 0)) },
     view: (spot) => follow.forEach((move) => move(spot)),
     tick(delta, time, eye) {
-      outside = eye.z > z;
-      const near = Math.hypot(eye.x, eye.z - z) < 3.4 ? 1 : 0;
+      const { locked } = mind.state;
+      const crossed = outside !== (outside = eye.z > z);
+      annex.visible = outside;
+      indoors.visible = !outside;
+      const near = !locked && Math.hypot(eye.x, eye.z - z) < 3.4 ? 1 : 0;
       open += (near - open) * Math.min(1, delta * 4);
       pivot.rotation.y = open * 1.65;
-      swing.rotation.x = Math.sin(time * 1.35) * 0.022; // never quite still
+      bolt.position.x += ((locked && open < 0.05 ? 1.34 : 1.22) - bolt.position.x) * Math.min(1, delta * 9);
+      const goal = mind.state.drawn ? 1 : 0;
+      const drawing = Math.abs(goal - drawn) > 0.004;
+      if (drawing) {
+        drawn += (goal - drawn) * Math.min(1, delta * 2.6);
+        for (const { draw } of curtains) draw(drawn);
+      }
+      daylight.intensity = bright * (night || outside ? 1 : 1 - drawn * 0.4);
+      rock += ((swinging.on ? 0.13 : 0.022) - rock) * Math.min(1, delta * 0.7);
+      swing.rotation.x = Math.sin(time * 1.35) * rock; // never quite still
       this.gate = open < 0.55 ? entry.shut : null;
-      return Math.abs(near - open) > 0.01;
+      return crossed || drawing || Math.abs(near - open) > 0.01;
     },
   };
 }
@@ -666,6 +800,7 @@ export function buildVault(kit, items, types) {
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
     root, acts, blocks, bounds,
+    size: L,
     air: 'vault',
     surface: (px) => (Math.abs(px) < 0.85 ? 'rug' : 'stone'),
     roomy: inside(bounds, blocks, H - 0.2),
@@ -686,27 +821,23 @@ export function buildVault(kit, items, types) {
   };
 }
 
-export const MAX_FILES = 144;
-export const MAX_FOLDERS = 40;
 
 /** One folder is one room: a door for each folder inside it, and a shelf for its files. */
 /** Doors on the left, shelves on the right, both in the order they were made, so nothing moves when something is added. */
-export function buildFolder(kit, { id, name, parentName, folders, files }, kindOf) {
+export function buildFolder(kit, mind, { id, name, parentId, parentName, folders, files }, kindOf) {
   const look = identityOf(id);
   const root = new THREE.Group();
   const acts = [];
   const blocks = [];
   // The first part of an id is the moment it was made.
   const oldestFirst = (a, b) => (a.id < b.id ? -1 : 1);
-  const doors = folders.slice(0, MAX_FOLDERS).sort(oldestFirst);
+  const doors = [...folders].sort(oldestFirst).slice(0, MAX_FOLDERS);
   const shelves = chunk(files.slice(0, MAX_FILES).sort(oldestFirst), 12);
-  const slots = [];
-  const place = (list, kind, sides, size) => list.forEach((entry, index) => slots.push({ entry, kind, side: sides[index % sides.length], row: Math.floor(index / sides.length), size }));
-  place(doors, 'door', shelves.length || doors.length <= 5 ? [-1] : [-1, 1], 1.95);
-  place(shelves, 'shelf', doors.length || shelves.length <= 3 ? [1] : [1, -1], 2.15);
-  const L = Math.max(8.4, ...slots.map((slot) => (slot.row + 1) * slot.size + 4.6));
+  const plan = arrange(doors.length, files.length); // the map is drawn from the same
+  const slots = [...plan.doors.map((slot, index) => ({ ...slot, kind: 'door', entry: doors[index] })), ...plan.shelves.map((slot, index) => ({ ...slot, kind: 'shelf', entry: shelves[index] }))];
+  const L = plan.length;
   const [W, H] = [6, 3];
-  const spotOf = (slot) => L / 2 - 2.7 - slot.size / 2 - slot.row * slot.size;
+  const spotOf = (slot) => slot.z;
 
   const holes = { left: [], right: [], start: [{ x: 0, width: 1.1, height: 2.15 }] };
   for (const slot of slots) if (slot.kind === 'door') (slot.side < 0 ? holes.left : holes.right).push({ x: slot.side < 0 ? -spotOf(slot) : spotOf(slot), width: 1.1, height: 2.15 });
@@ -718,7 +849,10 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
   for (let beam = 1; beam < spans; beam += 1) box(root, [W, 0.15, 0.13], kit.walnut, [0, H - 0.075, -L / 2 + (beam * L) / spans], { round: 0.01, shadow: false });
   const enough = Math.max(1, Math.round(L / 5));
   const lamps = Array.from({ length: enough }, (_, index) => -L / 2 + ((index + 0.5) * L) / enough);
-  for (const z of lamps) pendant(kit, root, [0, H, z], 0.8, { reach: 2.7, floor: 0.034 });
+  const key = id || 'drive';
+  const globes = lamps.map((z) => pendant(kit, root, [0, H, z], 0.8, { reach: 2.7, floor: 0.034 }));
+  const lit = lampsOf(root, kit, mind, key);
+  acts.push(...lampActs(kit, root, mind, key, globes, [0.98, 1.28, L / 2 - 0.004], Math.PI, lit));
   for (const side of [-1, 1]) if (!slots.some((slot) => slot.side === side && slot.kind === 'door')) box(root, [0.024, 0.12, L], kit.white, [side * (W / 2 - 0.012), 0.06, 0], { shadow: false, round: 0.004 });
   box(root, [W, 0.12, 0.024], kit.white, [0, 0.06, -L / 2 + 0.012], { shadow: false, round: 0.004 });
   dhurrie(kit, root, [1.7, L - 2.6], [0, 0.006, -0.2], look.door);
@@ -739,7 +873,11 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
 
   const spawns = { start: facing(at(0, L / 2 - 1), at(0, -L / 2, 1.45)) };
   const exit = folderDoor(kit, root, `Back to ${parentName}`, [0, 0, L / 2], Math.PI, { back: true });
-  acts.push({ object: exit.door, label: `Back to ${parentName}`, stand: at(0, L / 2 - 1.5), look: at(0, L / 2, 1.4), run: { type: 'back' }, door: exit.door, leaf: exit.leaf, swing: exit.swing, from: 'start' });
+  const back = { object: exit.door, label: `Back to ${parentName}`, stand: at(0, L / 2 - 1.5), look: at(0, L / 2, 1.4), run: { type: 'back' }, door: exit.door, leaf: exit.leaf, swing: exit.swing, from: 'start' };
+  keepsOpen(kit, root, mind, back, key, { title: id ? parentName : 'Hall', look: identityOf(id ? parentId : 'hall') }, true);
+  acts.push(back);
+  // The last few doors left open stand open. Each needs a passage behind it, so there is an end to it.
+  const standing = new Set(mind.state.open.filter((entry) => doors.some((folder) => folder.id === entry)).slice(-6));
 
   const covers = [];
   for (const slot of slots) {
@@ -749,7 +887,11 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
     if (slot.kind === 'door') {
       const { door, leaf, swing } = folderDoor(kit, root, slot.entry.name, [wallX, 0, z], turn, { look: identityOf(slot.entry.id) });
       const stand = at(wallX - slot.side * 1.7, z);
-      acts.push({ object: door, label: `Open ${slot.entry.name}`, stand, look: at(wallX, z, 1.4), reach: 7, run: { type: 'folder', id: slot.entry.id, name: slot.entry.name }, door, leaf, swing, from: slot.entry.id });
+      const act = { object: door, label: `Open ${slot.entry.name}`, stand, look: at(wallX, z, 1.4), reach: 7, run: { type: 'folder', id: slot.entry.id, name: slot.entry.name }, door, leaf, swing, from: slot.entry.id };
+      if (standing.has(slot.entry.id)) {
+        keepsOpen(kit, root, mind, act, slot.entry.id, { title: slot.entry.name, look: identityOf(slot.entry.id) });
+      }
+      acts.push(act);
       spawns[slot.entry.id] = facing(at(wallX - slot.side * 1.2, z), at(0, z - 2.5, 1.45));
     } else {
       const x = wallX - slot.side * 0.46;
@@ -802,8 +944,11 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
   blocks.push([-W / 2, -W / 2 + 0.8, end, end + 0.85], [W / 2 - 1.2, W / 2, end, end + 1.35]);
 
   const { night } = kit;
-  root.add(new THREE.HemisphereLight(night ? '#d9cfc4' : '#fff6ea', night ? '#7a6656' : '#d8c8b4', night ? 0.6 : 1.15));
+  const around = new THREE.HemisphereLight(night ? '#d9cfc4' : '#fff6ea', night ? '#7a6656' : '#d8c8b4', night ? 0.6 : 1.15);
+  around.userData.dim = 0.3;
+  root.add(around);
   const soft = light(root, 'DirectionalLight', '#ffedd2', night ? 0.35 : 0.8, [1.2, 10, 1.6]);
+  soft.userData.dim = 0.2;
   shadows(soft, [-L / 2 - 1, L / 2 + 1, -L / 2 - 1, L / 2 + 1, 24]);
   // However long the room, three lamps are the most that need working out
   for (const z of new Set([lamps[0], lamps[lamps.length >> 1], lamps.at(-1)])) light(root, 'PointLight', '#ffdcae', night ? 11 : 6.5, [0, 1.95, z], 12);
@@ -811,6 +956,8 @@ export function buildFolder(kit, { id, name, parentName, folders, files }, kindO
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
     root, acts, blocks, covers, spawns, bounds,
+    size: L,
+    lamps: lit,
     air: 'room',
     surface: (px, pz) => (Math.abs(px) < 0.85 && Math.abs(pz + 0.2) < L / 2 - 1.3 ? 'rug' : 'wood'),
     roomy: inside(bounds, blocks, H - 0.15),

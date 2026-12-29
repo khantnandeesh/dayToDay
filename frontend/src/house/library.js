@@ -110,7 +110,8 @@ function prepare(scene) {
     if (/ceiling/.test(material.name)) {
       const globe = material.name.includes('globe');
       material.emissive.set(globe ? '#ffd9a0' : '#ffe9cf');
-      material.emissiveIntensity = globe ? 1.1 : 0.4;
+      material.userData.glow = globe ? 1.1 : 0.4;
+      material.emissiveIntensity = material.userData.glow;
       node.castShadow = false;
     }
     if (material.transparent && /glass/.test(material.name)) {

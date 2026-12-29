@@ -43,6 +43,13 @@ export function buildWalker(kit) {
 
   return {
     root,
+    /** In a chair: down by the length of a thigh, legs out in front. */
+    sit() {
+      legs.forEach((leg) => { leg.rotation.x = 1.4; });
+      arms.forEach((arm) => { arm.rotation.x = 0.75; });
+      body.position.y = -0.42;
+      body.rotation.x = 0.06;
+    },
     pose(phase, effort) {
       const swing = Math.sin(phase) * 0.62 * effort;
       legs.forEach((leg, index) => { leg.rotation.x = index ? swing : -swing; });

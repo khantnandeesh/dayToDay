@@ -146,6 +146,20 @@ export class Sound {
     for (const note of ringing || []) this.tone([about(note, 0.04), 0.22, 0.025], { slide: 0.98 });
   }
 
+  /** A switch, a latch. */
+  click() {
+    if (!this.live) return;
+    this.hiss([3200, 5, 0.02, 0.3]);
+    this.tone([310, 0.03, 0.16], { delay: 0.012 });
+  }
+
+  /** Rings running along a rail, and the cloth behind them. */
+  cloth() {
+    if (!this.live) return;
+    for (let ringing = 0; ringing < 7; ringing += 1) this.hiss([about(4200, 0.1), 7, 0.03, 0.06], { delay: ringing * 0.07 });
+    this.hiss([900, 0.7, 0.7, 0.12], { slide: 0.7 });
+  }
+
   door() {
     if (!this.live) return;
     this.hiss([2400, 4, 0.03, 0.3]);

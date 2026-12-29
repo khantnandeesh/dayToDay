@@ -12,6 +12,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import connectRoutes from './routes/connectRoutes.js';
 import driveRoutes from './routes/driveRoutes.js';
+import houseRoutes from './routes/houseRoutes.js';
 import vaultRoutes from './routes/vaultRoutes.js';
 
 const app = express();
@@ -40,6 +41,7 @@ app.use('/api', cookieParser(), requireAppHeader, express.json({ limit: '1mb' })
 app.use('/api/auth', authRoutes);
 app.use('/api/vault', vaultRoutes);
 app.use('/api/drive', driveRoutes);
+app.use('/api/house', houseRoutes);
 app.use('/api/connect', connectRoutes);
 app.use('/api/admin', adminRoutes);
 

@@ -18,7 +18,7 @@ function deviceId() {
   }
 }
 
-async function request(method, path, body) {
+async function request(method, path, body, options) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
@@ -29,6 +29,7 @@ async function request(method, path, body) {
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      ...options,
     });
   } catch {
     throw new ApiError(0, { message: 'Could not reach the server. Check your connection.' });
@@ -43,7 +44,7 @@ export const api = {
   get: (path) => request('GET', path),
   post: (path, body = {}) => request('POST', path, body),
   put: (path, body = {}) => request('PUT', path, body),
-  patch: (path, body = {}) => request('PATCH', path, body),
+  patch: (path, body = {}, options) => request('PATCH', path, body, options),
   delete: (path) => request('DELETE', path),
 };
 

@@ -11,15 +11,16 @@ const KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
 const TURNS = { ArrowLeft: 1, ArrowRight: -1 };
 const HOLD = 0.28; // seconds of pressing before it means "walk"
 const STRIDE = 5.2; // how fast a stride turns over, per metre
+export const nameOf = (act) => (typeof act.label === 'function' ? act.label() : act.label);
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Walking, looking, using things and moving between places. Knows nothing about vaults or files. */
 export class House {
-  constructor(canvas, { library, night, still, sound, onAct, onFocus, onVeil }) {
+  constructor(canvas, { library, night, still, sound, onAct, onFocus, onVeil, onMove }) {
     this.canvas = canvas;
     this.still = still; // someone who asked their device for less motion
     this.sound = sound;
-    this.events = { onAct, onFocus, onVeil };
+    this.events = { onAct, onFocus, onVeil, onMove };
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(this.finest);
     this.frames = [];
@@ -122,6 +123,7 @@ export class House {
     if (this.gone) return place;
     const rest = breather();
     await join(place.root, place.acts.flatMap(({ leaf, thing, hide = [] }) => [leaf, thing, ...hide]).filter(Boolean), rest);
+    place.lamps?.();
     await upload(this.renderer, place.root, rest);
     if (this.gone) return place;
     const scene = new THREE.Scene();
@@ -199,12 +201,14 @@ export class House {
     this.sound.setAir(place.air);
     this.focus = null;
     this.events.onFocus(null);
+    this.seat = null;
+    place.lamps?.();
     place.tick(0, this.time, this.eye);
     this.refreshShadows();
   }
 
   /** Appear somewhere, without walking there. */
-  async enter(build, spawn = 'start', { veiled = true } = {}) {
+  async enter(build, spawn = 'start', { veiled = true, spot } = {}) {
     const trip = this.begin();
     if (veiled) await this.veil(true);
     const place = this.gone || trip !== this.trip ? null : await this.prepare(build);
@@ -218,6 +222,11 @@ export class House {
     this.eye.copy(point);
     [this.yaw, this.pitch] = this.aim(point, look);
     this.settle(place);
+    // Back where someone stood last time, unless something stands there now
+    if (spot && !this.blocked(spot.x, spot.z)) {
+      this.eye.set(spot.x, EYE, spot.z);
+      [this.yaw, this.pitch] = [spot.yaw, 0];
+    }
     this.render();
     if (veiled) await this.veil(false);
     if (trip === this.trip) this.busy = false;
@@ -242,7 +251,6 @@ export class House {
     const trip = this.begin();
     const next = await this.prepare(build);
     const over = () => this.gone || trip !== this.trip;
-    const show = (list, visible) => { for (const part of list || []) if (part) part.visible = visible; };
     if (over()) {
       this.discard(next);
       return;
@@ -260,14 +268,15 @@ export class House {
     const outside = door.localToWorld(new THREE.Vector3(0, 0, 0));
     passage.root.position.set(outside.x, 0.02, outside.z).add(new THREE.Vector3(-Math.sin(door.rotation.y), 0, -Math.cos(door.rotation.y)).multiplyScalar(0.02));
     passage.root.rotation.y = door.rotation.y;
-    show(act.hide, false);
+    const already = act.isOpen?.();
+    for (const part of [...(act.hide || []), act.beyond?.()]) if (part) part.visible = false;
     this.place.scene.add(passage.root);
     passage.root.updateMatrixWorld(true);
 
     // Where the same passage will be in the next place: its far end at the doorway you come out of
     const arrival = next.acts.find((entry) => entry.door && entry.from === from) || next.acts.find((entry) => entry.door && entry.from === 'start');
-    show(arrival.hide, false);
-    show([arrival.leaf], false);
+    const away = [...(arrival.hide || []), arrival.leaf, arrival.beyond?.()].filter((part) => part?.visible);
+    for (const part of away) part.visible = false;
     next.root.updateMatrixWorld(true);
     const facing = arrival.door.rotation.y;
     const face = arrival.door.getWorldPosition(new THREE.Vector3());
@@ -280,11 +289,11 @@ export class House {
 
     onOpen();
     if (act.slow) this.sound.vault();
-    else this.sound.door();
+    else if (!already) this.sound.door();
     const along = (z) => passage.root.localToWorld(new THREE.Vector3(0, 0, z)).setY(EYE);
     const stroll = async (z) => (await this.walk(along(z), along(z - 6), { free: true, roll: true })) && !over();
 
-    if (act.swing) await this.tween(act.slow || 0.7, (part) => act.swing(THREE.MathUtils.smootherstep(part, 0, 1)));
+    if (act.swing && !already) await this.tween(act.slow || 0.7, (part) => act.swing(THREE.MathUtils.smootherstep(part, 0, 1)));
     if (over() || !(await stroll(-LENGTH * 0.4))) {
       this.ahead = null;
       if (over()) this.discard(next);
@@ -315,8 +324,7 @@ export class House {
     release(passage.root, this.kit);
     passage.root.removeFromParent();
     this.passage = null;
-    show(arrival.hide, true);
-    show([arrival.leaf], true);
+    for (const part of away) part.visible = true;
     this.refreshShadows();
     this.busy = false;
   }
@@ -355,6 +363,34 @@ export class House {
   aim(from, to) {
     const way = to.clone().sub(from);
     return [Math.atan2(-way.x, -way.z), Math.atan2(way.y, Math.hypot(way.x, way.z))];
+  }
+
+  /** Where someone is: in the room, or part of the way along a passage. */
+  where() {
+    const { passage, eye, yaw, place } = this;
+    if (passage) {
+      const part = -passage.root.worldToLocal(eye.clone()).z / (LENGTH + THROUGH);
+      if (part > 0 && part < 1) return { part, aside: wrap(yaw - passage.root.rotation.y) };
+    }
+    return { x: eye.x, z: eye.z, yaw: wrap(yaw), length: place.size };
+  }
+
+  /** Sit down somewhere, until someone starts to walk again. */
+  async sit(seat) {
+    if (!(await this.walk(seat.front, seat.at)) || !(await this.walk(seat.at, seat.look, { free: true }))) return;
+    this.seat = seat;
+    if (seat.taken) seat.taken(true);
+  }
+
+  rise() {
+    this.seat?.taken?.(false);
+    this.seat = null;
+  }
+
+  /** After the lamps went on or off. */
+  relight() {
+    this.reflect(this.place);
+    this.refreshShadows();
   }
 
   /** Walk to a point and end up looking at another. Resolves false if something interrupts it. */
@@ -440,6 +476,7 @@ export class House {
       }
     }
     if (this.path) moved = this.follow(this.path, delta);
+    if (moved && this.seat) this.rise();
     this.tread(moved);
 
     const height = this.path ? this.path.height : moved ? EYE : null;
@@ -457,6 +494,7 @@ export class House {
       this.looked = this.time;
       this.notice();
     }
+    this.events.onMove?.(this);
     this.render();
   }
 
@@ -501,6 +539,7 @@ export class House {
     this.camera.rotation.set(this.pitch - lean * 0.12, this.yaw, 0);
     const [backX, up, backZ] = this.behind();
     this.camera.position.set(x + backX * this.arm, y + up * this.arm, z + backZ * this.arm);
+    if (this.seat?.sway) this.camera.position.add(this.seat.sway());
     this.place.view?.(this.camera.position);
     const fov = this.lens * (1 + Math.min(0, this.zoom) * 0.55);
     if (Math.abs(fov - this.camera.fov) > 0.01) {
@@ -622,7 +661,8 @@ export class House {
     root.position.set(x, 0, z);
     root.rotation.y = this.yaw;
     this.effort = (this.effort || 0) + ((moved ? 1 : 0) - (this.effort || 0)) * Math.min(1, delta * 9);
-    this.walker.pose((this.stride * STRIDE) / 2, this.effort);
+    if (this.seat) this.walker.sit();
+    else this.walker.pose((this.stride * STRIDE) / 2, this.effort);
   }
 
   zoomBy(amount) {
@@ -682,6 +722,10 @@ export class House {
     if (this.paused || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, [role=dialog]')) return;
     if (event.code === 'KeyE' || (event.code === 'Enter' && event.target === document.body)) {
       if (this.focus) this.use(this.focus);
+      return;
+    }
+    if (event.code === 'KeyC') {
+      this.useAlso(this.focus);
       return;
     }
     if (!KEYS[event.code] && !TURNS[event.code] && event.code !== 'ShiftLeft') return;
@@ -746,7 +790,15 @@ export class House {
 
   async use(act, options) {
     if (this.busy || this.paused) return;
-    if (await this.walk(act.stand, act.look, options)) this.events.onAct(act.run, act);
+    // What is within reach needs no walking up to
+    const close = act.near && Math.hypot(act.look.x - this.eye.x, act.look.z - this.eye.z) < act.near;
+    if (close || !act.stand || (await this.walk(act.stand, act.look, options))) this.events.onAct(act.run, act);
+  }
+
+  /** The other thing that can be done with something, such as closing a door instead of going through it. */
+  useAlso(act) {
+    const other = act?.also?.();
+    if (other && !this.busy && !this.paused) this.events.onAct(other.run, act);
   }
 
   /** Tell the page what is under the pointer, or straight ahead when nothing is. */
@@ -759,7 +811,7 @@ export class House {
     let [best, least] = [null, 0.5];
     const spot = new THREE.Vector3();
     for (const act of this.place.acts) {
-      if (act.enabled && !act.enabled()) continue;
+      if (act.pointed || (act.enabled && !act.enabled())) continue;
       act.object.getWorldPosition(spot);
       if (!act.thing) spot.copy(act.look);
       spot.sub(this.eye);
@@ -771,8 +823,9 @@ export class House {
   }
 
   setHover(act) {
-    if (this.focus === act) return;
-    this.focus = act;
+    const said = act && `${nameOf(act)} ${act.also?.()?.label}`;
+    if (this.focus === act && this.said === said) return;
+    [this.focus, this.said] = [act, said];
     this.events.onFocus(act);
   }
 

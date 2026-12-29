@@ -8,10 +8,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Sheet } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { useVault } from '@/context/vault';
-import { House } from '@/house/engine';
+import { House, nameOf } from '@/house/engine';
 import { identityOf } from '@/house/identity';
-import { MAX_FILES, MAX_FOLDERS, buildFolder, buildHome, buildVault } from '@/house/places';
 import { loadLibrary } from '@/house/library';
+import { breather } from '@/house/merge';
+import { Memory } from '@/house/memory';
+import { FullMap, MiniMap } from '@/house/minimap';
+import { MAX_FILES, MAX_FOLDERS, between, drawPlan, locate } from '@/house/plan';
+import { buildFolder, buildHome, buildVault } from '@/house/places';
 import { Sound } from '@/house/sound';
 import { api } from '@/lib/api';
 import { makeCover } from '@/lib/covers';
@@ -23,6 +27,8 @@ const PANEL = 'bg-background/85 backdrop-blur hover:bg-accent dark:bg-background
 const SOUND = 'house-sound';
 const FRESH = 20_000; // how long a folder that was looked at counts as current
 const HOME = { type: 'home' };
+const NOTED = 4; // seconds between notes of where someone stands
+const roomOf = (place) => (place.type === 'home' ? 'hall' : place.type === 'vault' ? 'vault' : place.id || 'drive');
 
 /** The same vault and Drive, as a house to walk through. */
 export default function HousePage() {
@@ -45,9 +51,15 @@ export default function HousePage() {
   const [editing, setEditing] = useState(null);
   const [file, setFile] = useState(null);
   const [welcome, setWelcome] = useState(true);
+  const memory = useRef(null);
+  const [marks, setMarks] = useState({ open: [], seen: [] });
+  const [plan, setPlan] = useState(null);
+  const [map, setMap] = useState(null); // where you were when the large map was opened
+  const small = useRef(null);
+  const trip = useRef(null); // the room at the inner end of the passage you are in, and whether you are on your way out of it
   const night = resolvedTheme === 'dark';
   const item = vault.items.find((entry) => entry.id === openId);
-  const dialog = Boolean(asking || item || editing || file);
+  const dialog = Boolean(asking || item || editing || file || map);
 
   /** What is in a folder. Asked for as soon as its door is in view, so it is there when the door opens. */
   const folder = (id) => {
@@ -60,22 +72,35 @@ export default function HousePage() {
   };
 
   /** Go somewhere: on foot through a door, or straight there from the bar at the top. */
-  const move = async (engine, build, next, { act, from, title, look }) => {
-    const onArrive = () => setPlace(next);
-    if (act) await engine.pass(act, build, { from, title, look, onArrive, onOpen: () => setWaiting(false) });
-    else if (await engine.enter(build, from)) onArrive();
+  const move = async (engine, build, next, { act, from, title, look, spot }) => {
+    const onArrive = () => {
+      memory.current.mark('seen', roomOf(next));
+      setPlace(next);
+    };
+    if (!act) {
+      if (await engine.enter(build, from, { spot })) onArrive();
+      return;
+    }
+    const back = act.from === 'start';
+    const inner = roomOf(back ? place : next);
+    trip.current = { inner, back };
+    const open = (kit) => {
+      if (inner !== 'vault') memory.current.mark('open', inner); // a door you went through stays open
+      return build(kit);
+    };
+    await engine.pass(act, open, { from, title, look, onArrive, onOpen: () => setWaiting(false) });
   };
 
-  const goHome = async (options = {}) => house.current && move(house.current, buildHome, HOME, { title: 'Hall', look: identityOf('hall'), ...options });
+  const goHome = async (options = {}) => house.current && move(house.current, (kit) => buildHome(kit, memory.current), HOME, { title: 'Hall', look: identityOf('hall'), ...options });
 
   const goToFolder = async (id, options = {}) => {
     const engine = house.current;
     const data = await folder(id);
     if (!engine || engine.gone) return;
     const names = ['Drive', ...data.path.map((step) => step.name)];
-    const room = { id, name: names.at(-1), parentName: names.at(-2) || 'the hall', folders: data.folders, files: data.files };
+    const room = { id, name: names.at(-1), parentId: data.path.at(-2)?.id || null, parentName: names.at(-2) || 'the hall', folders: data.folders, files: data.files };
     const build = (kit) => {
-      const made = buildFolder(kit, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other');
+      const made = buildFolder(kit, memory.current, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other');
       dressShelves(engine, made, covers.current);
       return made;
     };
@@ -110,8 +135,30 @@ export default function HousePage() {
 
   const parentOf = () => place.path?.at(-2)?.id || null;
 
+  /** Where you are on the map, on every frame. The map is moved directly: React has no part in it. */
+  const mapSpot = (engine) => {
+    const room = plan?.rooms.get(roomOf(place));
+    const where = engine.where();
+    if (where.part !== undefined) {
+      const path = plan?.rooms.get(trip.current?.inner)?.path;
+      return path ? between(path, where.part, trip.current.back, where.aside) : null;
+    }
+    return room ? locate(room, where.length, where) : null;
+  };
+  const noted = useRef(0);
+  const onMove = useEffectEvent((engine) => {
+    const spot = plan && mapSpot(engine);
+    if (spot) small.current?.move(spot);
+    if (engine.time - noted.current < NOTED || engine.busy || engine.passage) return;
+    noted.current = engine.time;
+    // The vault is never where you wake up: its door is.
+    const { x, z, yaw } = place.type === 'vault' ? { x: 0, z: -2, yaw: Math.PI } : engine.where();
+    const spotNow = { room: place.type === 'vault' ? 'hall' : roomOf(place), x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), yaw: Number(yaw.toFixed(2)) };
+    if (JSON.stringify(spotNow) !== JSON.stringify(memory.current.state.spot)) memory.current.put({ spot: spotNow });
+  });
+
   const onFocus = useEffectEvent((act) => {
-    setFocus(act?.label || null);
+    setFocus(act ? { label: nameOf(act), also: act.also?.()?.label } : null);
     // Loading ahead may fail quietly: opening the door asks again.
     if (act?.run.type === 'folder') {
       folder(act.run.id).catch(() => {});
@@ -126,6 +173,7 @@ export default function HousePage() {
     else if (run.type === 'file') setFile(run.file);
     else if (run.type === 'closet') run.cupboard.wanted = 1;
     else if (run.type === 'none') return undefined;
+    else if (run.type === 'do') run.act(house.current);
     else if (run.type === 'vault') {
       if (vault.unlocked) return travel(goToVault);
       try {
@@ -150,12 +198,50 @@ export default function HousePage() {
     };
   }, [sound]);
 
+  /** Begin where you left off. A folder that is gone by now leads to the garden, like a first visit. */
+  const wake = useEffectEvent(async (engine, spot) => {
+    if (spot && spot.room !== 'hall') {
+      try {
+        engine.busy = true;
+        await goToFolder(spot.room === 'drive' ? null : spot.room, { spot });
+        return;
+      } catch {
+        engine.busy = false;
+      }
+    }
+    await goHome(spot?.room === 'hall' ? { spot } : {});
+  });
+
+  // Nothing is lost when the page is closed or put away
+  useEffect(() => {
+    const keep = () => document.hidden && memory.current?.save({ keepalive: true });
+    document.addEventListener('visibilitychange', keep);
+    window.addEventListener('pagehide', keep);
+    return () => {
+      document.removeEventListener('visibilitychange', keep);
+      window.removeEventListener('pagehide', keep);
+    };
+  }, []);
+
   useEffect(() => {
     let engine;
     let left = false;
     const open = async () => {
-      const [library] = await Promise.all([loadLibrary(night, setProgress), document.fonts.ready]);
+      const [library, known] = await Promise.all([
+        loadLibrary(night, setProgress),
+        api.get('/house').catch(() => null), // without it the house still works, it just forgets
+        document.fonts.ready,
+      ]);
       if (left) return;
+      memory.current ||= new Memory(known?.state, ({ open, seen }) => setMarks({ open, seen }));
+      const { state } = memory.current;
+      setMarks({ open: state.open, seen: state.seen });
+      if (known) {
+        const drawn = await drawPlan(known.rooms, state.plots, breather());
+        if (left) return;
+        setPlan(drawn);
+        if (JSON.stringify(drawn.plots) !== JSON.stringify(state.plots)) memory.current.put({ plots: drawn.plots });
+      }
       engine = new House(canvas.current, {
         library,
         night,
@@ -164,9 +250,10 @@ export default function HousePage() {
         onAct: (run, act) => onAct(run, act),
         onFocus: (act) => onFocus(act),
         onVeil: setVeiled,
+        onMove: (moving) => onMove(moving),
       });
       house.current = engine;
-      if (await engine.enter(buildHome)) setPlace(HOME);
+      await wake(engine, state.spot);
     };
     open().catch((error) => {
       console.error(error);
@@ -174,6 +261,7 @@ export default function HousePage() {
     });
     return () => {
       left = true;
+      memory.current?.save({ keepalive: true });
       house.current = null;
       engine?.dispose();
     };
@@ -234,8 +322,21 @@ export default function HousePage() {
   }
 
   const jump = (id) => !house.current?.busy && travel(() => goToFolder(id));
+  const openMap = () => {
+    const spot = plan && house.current && !house.current.busy && mapSpot(house.current);
+    if (spot) setMap(spot);
+  };
+  const goTo = (id) => {
+    setMap(null);
+    if (id === roomOf(place) || house.current?.busy) return;
+    if (id === 'hall') travel(() => goHome());
+    else if (id === 'vault') travel(() => goHome({ from: 'vault' })); // in front of its door
+    else jump(id === 'drive' ? null : id);
+  };
+  const onKey = (event) => event.code === 'KeyM' && !event.ctrlKey && !event.metaKey && !event.target.closest?.('input, textarea') && (map ? setMap(null) : !dialog && openMap());
   return (
     <div className="fixed inset-0 overflow-hidden bg-background select-none">
+      <Keys onKey={onKey} />
       <canvas ref={canvas} className="block size-full touch-none outline-none" aria-label="A house you can walk through. Everything in it is also on the normal site." />
       <div className={`pointer-events-none absolute inset-0 grid place-items-center bg-background transition-opacity duration-300 motion-reduce:duration-0 ${veiled ? 'opacity-100' : 'opacity-0'}`}>
         {veiled && (progress < 1 ? <span className="text-sm text-muted-foreground tabular-nums">Opening the house… {Math.round(progress * 100)}%</span> : <Spinner className="size-5" />)}
@@ -260,19 +361,33 @@ export default function HousePage() {
         </div>
       </div>
 
+      {plan && !veiled && <MiniMap ref={small} plan={plan} seen={marks.seen} open={marks.open} night={night} onOpen={openMap} />}
+
       {!veiled && !dialog && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 p-5 text-center">
           {waiting && !focus && <p className="flex items-center gap-2 rounded-lg border bg-background/85 px-3 py-2 text-xs backdrop-blur"><Spinner /> Opening…</p>}
           {focus && (
-            <Button className="pointer-events-auto max-w-full shadow-lg" onClick={() => house.current?.focus && house.current.use(house.current.focus)}>
-              <span className="truncate">{focus}</span>
-            </Button>
+            <div className="pointer-events-auto flex max-w-full flex-wrap justify-center gap-2">
+              <Button className="max-w-full shadow-lg" onClick={() => house.current?.focus && house.current.use(house.current.focus)}>
+                <span className="truncate">{focus.label}</span>
+              </Button>
+              {focus.also && <Button variant="outline" className={`shadow-lg ${PANEL}`} onClick={() => house.current?.useAlso(house.current.focus)}>{focus.also}</Button>}
+            </div>
           )}
-          {welcome && <p className="rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">Press and hold to walk, drag to look, walk into doors to open them. Scroll or pinch to zoom out.<span className="max-md:hidden"> W A S D works too.</span></p>}
+          {welcome && <p className="rounded-lg sm:mx-48 border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">Press and hold to walk, drag to look, walk into doors to open them. Scroll or pinch to zoom out.<span className="max-md:hidden"> W A S D works too.</span></p>}
           {place.hidden > 0 && <p className="rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">{place.hidden} more did not fit in this room. See them all in the normal Drive.</p>}
         </div>
       )}
 
+      <Dialog open={Boolean(map)} onOpenChange={(open) => !open && setMap(null)}>
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,1200px)]">
+          <DialogHeader className="border-b px-5 py-3.5 text-left">
+            <DialogTitle>Your house</DialogTitle>
+            <DialogDescription>Pick a room to go there. Dashed rooms are ones you have not been in yet.</DialogDescription>
+          </DialogHeader>
+          {map && <FullMap plan={plan} seen={marks.seen} open={marks.open} night={night} here={map} onGo={goTo} />}
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(asking && !vault.unlocked)} onOpenChange={(open) => !open && setAsking(null)}>
         <DialogContent className="sm:max-w-md [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:py-0 [&_[data-slot=card]]:shadow-none [&_[data-slot=card-content]]:px-0">
           <DialogHeader>
@@ -293,6 +408,17 @@ export default function HousePage() {
       </Dialog>
     </div>
   );
+}
+
+/** Listens for keys with whatever the page knows at that moment. */
+function Keys({ onKey }) {
+  const press = useEffectEvent(onKey);
+  useEffect(() => {
+    const listen = (event) => press(event);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+  return null;
 }
 
 const Step = ({ next, current, onClick, children }) => (

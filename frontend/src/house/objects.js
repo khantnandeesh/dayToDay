@@ -54,6 +54,7 @@ export function vaultDoor(kit, parent, at) {
   const hinge = group(holder, [-1.3, 0, 0.06]);
   const leaf = group(hinge, [1.3, 0, 0]);
   const bloom = mandalaLeaf(kit, leaf);
+  add(leaf, new THREE.CircleGeometry(1.236, 64), kit.walnut, [0, 0, -0.1], { shadow: false }); // no daylight round its edge
   for (const y of [0.42, 0, -0.42]) rod(hinge, [0.034, 0.034, 0.2], kit.brass, [0.03, y, 0.1]);
   const plaque = moves(group(holder, [0, 1.6, 0.06]));
   box(plaque, [0.34, 0.15, 0.024], kit.brass, [0, 0, 0], { round: 0.01 });
@@ -509,9 +510,11 @@ export function curtain(kit, parent, width, height, at, turn) {
   const holder = group(parent, at, turn);
   rod(holder, [0.012, 0.012, width], kit.brass, [0, 0, 0], { rotate: [0, 0, Math.PI / 2] });
   for (const side of [-1, 1]) ball(holder, 0.024, kit.brass, [(side * width) / 2, 0, 0]);
-  for (const side of [-1, 1]) rod(holder, [0.008, 0.008, 0.1], kit.brass, [side * (width / 2 - 0.04), 0, -0.05], { rotate: [Math.PI / 2, 0, 0] });
+  for (const side of [-1, 1]) rod(holder, [0.008, 0.008, 0.18], kit.brass, [side * (width / 2 - 0.04), 0, -0.09], { rotate: [Math.PI / 2, 0, 0] });
   const wide = width * 0.2;
-  for (const side of [-1, 1]) {
+  const halves = [-1, 1].map((side) => {
+    // Hung from its outer end, so that drawing it spreads the folds out
+    const half = moves(group(holder, [side * (width / 2 - 0.03), 0, 0]));
     const cloth = new THREE.PlaneGeometry(wide, height, 70, 12);
     const { position, uv } = cloth.attributes;
     for (let index = 0; index < position.count; index += 1) {
@@ -522,10 +525,26 @@ export function curtain(kit, parent, width, height, at, turn) {
       uv.setXY(index, uv.getX(index) * wide * 2.2, uv.getY(index) * height);
     }
     cloth.computeVertexNormals();
-    const middle = side * (width / 2 - wide / 2 - 0.03);
-    add(holder, cloth, kit.drape, [middle, -height / 2 - 0.035, 0]);
-    for (let hook = 0; hook < 7; hook += 1) ring(holder, [0.019, 0.0028], kit.brass, [middle - wide / 2 + (wide * (hook + 0.5)) / 7, -0.008, 0], { rotate: [0, Math.PI / 2, 0] });
+    const middle = (-side * wide) / 2;
+    add(half, cloth, kit.drape, [middle, -height / 2 - 0.035, 0]);
+    for (let hook = 0; hook < 7; hook += 1) ring(half, [0.019, 0.0028], kit.brass, [middle - wide / 2 + (wide * (hook + 0.5)) / 7, -0.008, 0], { rotate: [0, Math.PI / 2, 0] });
+    return half;
+  });
+  /** 0 is open, 1 is drawn right across. */
+  const draw = (amount) => { for (const half of halves) half.scale.x = 1 + amount * ((width / 2 + 0.06) / wide - 1); };
+  return { holder, draw };
+}
+
+/** A brass plate with three switches, beside a door. */
+export function switches(kit, parent, at, turn) {
+  const body = group(parent, at, turn);
+  box(body, [0.2, 0.12, 0.012], kit.brass, [0, 0, 0.006], { round: 0.005 });
+  const keys = moves(group(body, [0, 0, 0.014]));
+  for (const x of [-0.055, 0, 0.055]) {
+    box(body, [0.036, 0.062, 0.004], kit.walnut, [x, 0, 0.013], { round: 0.002, shadow: false });
+    box(keys, [0.024, 0.046, 0.014], kit.white, [x, 0, 0.004], { round: 0.004, shadow: false });
   }
+  return { body, turn: (on) => { keys.rotation.x = on ? 0.14 : -0.14; } };
 }
 
 /** A clock face that tells the time where you are. */

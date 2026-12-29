@@ -3,6 +3,7 @@ import { z } from 'zod';
 import AuditLog from '../models/AuditLog.js';
 import AuthToken from '../models/AuthToken.js';
 import DriveFile from '../models/DriveFile.js';
+import HouseState from '../models/HouseState.js';
 import McpGrant from '../models/McpGrant.js';
 import McpOAuthClient from '../models/McpOAuthClient.js';
 import Session from '../models/Session.js';
@@ -130,6 +131,7 @@ export async function deleteUser(req, res) {
     VaultItem.deleteMany({ user: user._id }),
     VaultSettings.deleteMany({ user: user._id }),
     VaultAccessLink.deleteMany({ user: user._id }),
+    HouseState.deleteMany({ user: user._id }),
     AuthToken.deleteMany({ user: user._id }),
     McpGrant.deleteMany({ user: user._id }),
   ]);

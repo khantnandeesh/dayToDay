@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ART } from './identity';
 import { add, box, plate, ring, rod } from './kit';
 import { clayLamp, mehrab } from './craft';
+import { moves } from './merge';
 import { painting } from './objects';
 
 /**
@@ -12,11 +13,15 @@ import { painting } from './objects';
 export const LENGTH = 4.8;
 export const THROUGH = 0.16; // the thickness of the walls it joins
 
-export function buildPassage(kit, { round, title, look }) {
+export function buildPassage(kit, { round, title, look, glimpse }) {
   const root = new THREE.Group();
   if (round) tunnel(kit, root);
   else corridor(kit, root, title, look);
   const lamps = round ? [0.7, 2, 3.3, 4.6].flatMap((z) => [-0.5, 0.5].map((x) => new THREE.Vector3(x, 0.95, -z))) : [new THREE.Vector3(0, 2.25, -LENGTH / 2)];
+  if (glimpse) {
+    roomBeyond(kit, root, look);
+    lamps.push(new THREE.Vector3(0, 2, -LENGTH - 2.2), new THREE.Vector3(0, 2, -LENGTH - 6));
+  }
   paintLight(root, kit, lamps, round ? 0.22 : 0.44, round ? 0.34 : 0.95);
 
   // The far opening. It draws nothing, and keeps what is behind it from being drawn over the place ahead.
@@ -26,6 +31,35 @@ export function buildPassage(kit, { round, title, look }) {
   portal.renderOrder = -2;
   root.add(portal);
   return { root, portal };
+}
+
+/** The passage behind a door that stands open while you are elsewhere in the room, with a likeness of the room at its end. */
+export function openPassage(kit, parent, door, { title, look }) {
+  const { root, portal } = buildPassage(kit, { title, look, glimpse: true });
+  portal.removeFromParent();
+  portal.geometry.dispose();
+  portal.material.dispose();
+  root.position.copy(door.position).add(new THREE.Vector3(-Math.sin(door.rotation.y), 0, -Math.cos(door.rotation.y)).multiplyScalar(0.02));
+  root.position.y = 0.02;
+  root.rotation.y = door.rotation.y;
+  parent.add(root);
+  return moves(root);
+}
+
+function roomBeyond(kit, root, look) {
+  const [W, H, L] = [6, 3, 8.4];
+  const wall = look.wall ? kit.wall(look.wall) : kit.plaster;
+  const [near, middle, far] = [-LENGTH - THROUGH, -LENGTH - THROUGH - L / 2, -LENGTH - THROUGH - L];
+  pane(root, W, L, kit.floor, [0, 0.002, middle], [-Math.PI / 2, 0, 0]);
+  pane(root, 1.7, L - 2.6, kit.woven(look.door), [0, 0.01, middle], [-Math.PI / 2, 0, 0]);
+  pane(root, W, L, kit.ceiling, [0, H, middle], [Math.PI / 2, 0, 0]);
+  pane(root, W, H, wall, [0, H / 2, far]);
+  for (const side of [-1, 1]) {
+    pane(root, L, H, wall, [(side * W) / 2, H / 2, middle], [0, -side * (Math.PI / 2), 0]);
+    pane(root, (W - 1.1) / 2, H, wall, [side * (0.55 + (W - 1.1) / 4), H / 2, near], [0, Math.PI, 0]);
+  }
+  mehrab(kit, root, [2.4, 2.78], [0, 0, far + 0.05], { border: 0.2, crown: 0.18, depth: 0.07, spring: 0.62, lobes: 5 });
+  painting(kit, root, [0, 1.76, far + 0.014], 0, look.art[0], Math.min(1.36, ART[look.art[0]]));
 }
 
 const pane = (parent, width, height, material, at, rotate) => {
@@ -59,10 +93,10 @@ function corridor(kit, root, title, look) {
   rod(root, [0.045, 0.06, 0.03, 32], kit.brass, [0, H - 0.015, middle]);
   add(root, new THREE.SphereGeometry(0.1, 32, 20), kit.warm, [0, H - 0.12, middle]);
 
-  // The far wall, with an opening the size of every door
+  // The far wall, with an opening the size of every door. It stands just clear of the wall of the room behind it.
   const end = -LENGTH;
-  for (const side of [-1, 1]) pane(root, (W - 1.1) / 2, H, wall, [side * (0.55 + (W - 1.1) / 4), H / 2, end]);
-  pane(root, 1.1, H - 2.15, wall, [0, 2.15 + (H - 2.15) / 2, end]);
+  for (const side of [-1, 1]) pane(root, (W - 1.1) / 2, H, wall, [side * (0.55 + (W - 1.1) / 4), H / 2, end + 0.012]);
+  pane(root, 1.1, H - 2.15, wall, [0, 2.15 + (H - 2.15) / 2, end + 0.012]);
   mehrab(kit, root, [1.26, 2.24], [0, 0, end + 0.035], { border: 0.1, crown: 0.07, depth: 0.06, spring: 0.78, lobes: 4 });
   plate(root, title, [0.86, 0.15], [0, 2.35, end + 0.03]);
 
