@@ -226,7 +226,7 @@ export class House {
     if (spot && !this.blocked(spot.x, spot.z)) {
       this.eye.set(spot.x, EYE, spot.z);
       [this.yaw, this.pitch] = [spot.yaw, 0];
-    }
+    } else if (spot && place.within?.(spot.x, spot.z)) this.appear('hall');
     this.render();
     if (veiled) await this.veil(false);
     if (trip === this.trip) this.busy = false;

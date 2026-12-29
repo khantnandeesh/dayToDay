@@ -27,7 +27,7 @@ const PANEL = 'bg-background/85 backdrop-blur hover:bg-accent dark:bg-background
 const SOUND = 'house-sound';
 const FRESH = 20_000; // how long a folder that was looked at counts as current
 const HOME = { type: 'home' };
-const NOTED = 4; // seconds between notes of where someone stands
+const NOTED = 3000; // milliseconds between notes of where someone stands
 const roomOf = (place) => (place.type === 'home' ? 'hall' : place.type === 'vault' ? 'vault' : place.id || 'drive');
 
 /** The same vault and Drive, as a house to walk through. */
@@ -149,10 +149,12 @@ export default function HousePage() {
   const onMove = useEffectEvent((engine) => {
     const spot = plan && mapSpot(engine);
     if (spot) small.current?.move(spot);
-    if (engine.time - noted.current < NOTED || engine.busy || engine.passage) return;
-    noted.current = engine.time;
+    const now = performance.now();
+    if (now - noted.current < NOTED || engine.busy || engine.passage) return;
+    noted.current = now;
     // The vault is never where you wake up: its door is.
-    const { x, z, yaw } = place.type === 'vault' ? { x: 0, z: -2, yaw: Math.PI } : engine.where();
+    // From a seat, it is the floor in front of it.
+    const { x, z, yaw } = place.type === 'vault' ? { x: 0, z: -2, yaw: Math.PI } : { ...engine.where(), ...(engine.seat && { x: engine.seat.front.x, z: engine.seat.front.z }) };
     const spotNow = { room: place.type === 'vault' ? 'hall' : roomOf(place), x: Number(x.toFixed(2)), z: Number(z.toFixed(2)), yaw: Number(yaw.toFixed(2)) };
     if (JSON.stringify(spotNow) !== JSON.stringify(memory.current.state.spot)) memory.current.put({ spot: spotNow });
   });

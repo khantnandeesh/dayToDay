@@ -288,6 +288,7 @@ export function buildHome(kit, mind) {
     vault,
     lamps,
     heart: new THREE.Vector3(1, 1.5, 0.8),
+    within,
     air: night ? 'night' : 'day',
     airAt: (spot) => (within(spot.x, spot.z) ? 'room' : night ? 'night' : 'day'),
     surface(px, pz) {
