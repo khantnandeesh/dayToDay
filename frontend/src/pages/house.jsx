@@ -14,8 +14,9 @@ import { loadLibrary } from '@/house/library';
 import { breather } from '@/house/merge';
 import { Memory } from '@/house/memory';
 import { FullMap, MiniMap } from '@/house/minimap';
-import { MAX_FILES, MAX_FOLDERS, between, drawPlan, locate } from '@/house/plan';
-import { buildFolder, buildHome, buildVault } from '@/house/places';
+import { wayTo } from '@/house/passage';
+import { MAX_FILES, drawPlan, locate, locateIn, vaultOf } from '@/house/plan';
+import { buildFolder, buildHome, buildVault, cupboardsOf } from '@/house/places';
 import { Sound } from '@/house/sound';
 import { api } from '@/lib/api';
 import { makeCover } from '@/lib/covers';
@@ -54,7 +55,9 @@ export default function HousePage() {
   const [welcome, setWelcome] = useState(true);
   const memory = useRef(null);
   const [marks, setMarks] = useState({ open: [], seen: [] });
-  const [plan, setPlan] = useState(null);
+  const [plan, setPlan] = useState(null); // where every room and passage is: the house is built from it, and the map drawn
+  const current = useRef(null); // the same, for whatever runs between two renders
+  const list = useRef([]); // the rooms it was made for
   const [map, setMap] = useState(null); // where you were when the large map was opened
   const small = useRef(null);
   const trip = useRef(null); // the room at the inner end of the passage you are in, and whether you are on your way out of it
@@ -72,40 +75,76 @@ export default function HousePage() {
     return data;
   };
 
+  /** Lay out the house for these rooms. What stands already stays where it is. */
+  const layOut = async (rooms) => {
+    const { state } = memory.current;
+    const drawn = await drawPlan(rooms, current.current?.plots || state.plots, breather());
+    list.current = rooms;
+    if (vault.unlocked) fitVault(drawn);
+    current.current = drawn;
+    setPlan(drawn);
+    if (JSON.stringify(drawn.plots) !== JSON.stringify(state.plots)) memory.current.put({ plots: drawn.plots });
+  };
+
+  /** The vault is as long as what is kept in it needs. */
+  const fitVault = (drawn) => Object.assign(drawn.rooms.get('vault'), vaultOf(cupboardsOf(vault.items, vault.types).length));
+
+  /** A folder may have changed since the house was laid out. Its room is only built once the plan knows. */
+  const learn = async (id, data) => {
+    const key = id || 'drive';
+    const own = () => list.current.find((entry) => entry.id === key);
+    const inside = new Set(data.folders.map((entry) => entry.id));
+    const known = list.current.filter((entry) => entry.parent === key);
+    if (own()?.files === data.files.length && known.length === inside.size && known.every((entry) => inside.has(entry.id))) return;
+    let rooms = await api.get('/house').then((fresh) => fresh.rooms, () => null);
+    if (!rooms) {
+      // Without the server's list, what is known from walking around has to do
+      const around = data.path.map((step, index) => ({ id: step.id, name: step.name, parent: data.path[index - 1]?.id || 'drive', files: 0 }));
+      const news = [...around, ...data.folders.map((entry) => ({ id: entry.id, name: entry.name, parent: key, files: 0 }))];
+      rooms = [...list.current.filter((entry) => entry.parent !== key || inside.has(entry.id))];
+      for (const entry of news) if (!rooms.some((old) => old.id === entry.id)) rooms.push(entry);
+    }
+    await layOut(rooms.map((entry) => (entry.id === key ? { ...entry, files: data.files.length } : entry)));
+  };
+
   /** Go somewhere: on foot through a door, or straight there from the bar at the top. */
-  const move = async (engine, build, next, { act, from, title, look, spot }) => {
-    const onArrive = () => {
-      memory.current.mark('seen', roomOf(next));
-      setPlace(next);
+  const move = async (engine, build, next, { act, from, spot }) => {
+    const arrive = (at) => {
+      memory.current.mark('seen', roomOf(at));
+      setPlace(at);
     };
     if (!act) {
-      if (await engine.enter(build, from, { spot })) onArrive();
+      if (await engine.enter(build, from, { spot })) arrive(next);
       return;
     }
     const back = act.from === 'start';
     const inner = roomOf(back ? place : next);
-    trip.current = { inner, back };
+    trip.current = inner;
     const open = (kit) => {
       if (inner !== 'vault') memory.current.mark('open', inner); // a door you went through stays open
       return build(kit);
     };
-    await engine.pass(act, open, { from, title, look, onArrive, onOpen: () => setWaiting(false) });
+    const ends = back ? [next, place] : [place, next];
+    await engine.pass(act, open, { from, ...wayTo(current.current, inner), end: back ? 1 : 0, onArrive: (end) => arrive(ends[end]), onOpen: () => setWaiting(false) });
   };
 
-  const goHome = async (options = {}) => house.current && move(house.current, (kit) => buildHome(kit, memory.current), HOME, { title: 'Hall', look: identityOf('hall'), ...options });
+  const goHome = async (options = {}) => house.current && move(house.current, (kit) => buildHome(kit, memory.current, current.current), HOME, options);
 
   const goToFolder = async (id, options = {}) => {
     const engine = house.current;
     const data = await folder(id);
     if (!engine || engine.gone) return;
-    const names = ['Drive', ...data.path.map((step) => step.name)];
-    const room = { id, name: names.at(-1), parentId: data.path.at(-2)?.id || null, parentName: names.at(-2) || 'the hall', folders: data.folders, files: data.files };
+    await learn(id, data);
+    if (engine.gone) return;
+    const room = { id, name: data.path.at(-1)?.name || 'Drive', folders: data.folders, files: data.files };
+    const laid = current.current.rooms.get(id || 'drive');
+    if (!laid) throw new Error('There is no room for this folder in the house. Open it in the normal Drive.');
     const build = (kit) => {
-      const made = buildFolder(kit, memory.current, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other');
+      const made = buildFolder(kit, memory.current, current.current, room, (entry) => kindFromName(entry.name, entry.mimeType) || 'other');
       dressShelves(engine, made, covers.current);
       return made;
     };
-    await move(engine, build, { type: 'folder', id, path: data.path, hidden: Math.max(0, data.files.length - MAX_FILES) + Math.max(0, data.folders.length - MAX_FOLDERS) }, { title: room.name, look: identityOf(id), ...options });
+    await move(engine, build, { type: 'folder', id, path: data.path, hidden: Math.max(0, data.files.length - MAX_FILES) + Math.max(0, data.folders.length - laid.doors.length) }, options);
   };
 
   const goToVault = async () => {
@@ -113,7 +152,9 @@ export default function HousePage() {
     if (!engine) return;
     const act = engine.place.acts.find((entry) => entry.run.type === 'vault');
     engine.place.vault?.opened();
-    await move(engine, (kit) => buildVault(kit, vault.items, vault.types), { type: 'vault' }, { act, title: 'Vault' });
+    fitVault(current.current);
+    setPlan({ ...current.current });
+    await move(engine, (kit) => buildVault(kit, vault.items, vault.types), { type: 'vault' }, { act });
   };
 
   /** Run a move between places. If it cannot start, the door stays shut and the person stays where they are. */
@@ -138,13 +179,9 @@ export default function HousePage() {
 
   /** Where you are on the map, on every frame. The map is moved directly: React has no part in it. */
   const mapSpot = (engine) => {
-    const room = plan?.rooms.get(roomOf(place));
     const where = engine.where();
-    if (where.part !== undefined) {
-      const path = plan?.rooms.get(trip.current?.inner)?.path;
-      return path ? between(path, where.part, trip.current.back, where.aside) : null;
-    }
-    return room ? locate(room, where.length, where) : null;
+    const room = plan?.rooms.get(where.passage ? trip.current : roomOf(place));
+    return room ? (where.passage ? locateIn : locate)(room, where) : null;
   };
   const noted = useRef(0);
   const onMove = useEffectEvent((engine) => {
@@ -215,6 +252,8 @@ export default function HousePage() {
     await goHome(spot?.room === 'hall' ? { spot } : {});
   });
 
+  const planHouse = useEffectEvent((rooms) => layOut(rooms));
+
   useEffect(() => { visit.entered = true; }, []);
 
   // Nothing is lost when the page is closed or put away
@@ -241,16 +280,13 @@ export default function HousePage() {
       memory.current ||= new Memory(known?.state, ({ open, seen }) => setMarks({ open, seen }));
       const { state } = memory.current;
       setMarks({ open: state.open, seen: state.seen });
-      if (known) {
-        const drawn = await drawPlan(known.rooms, state.plots, breather());
-        if (left) return;
-        setPlan(drawn);
-        if (JSON.stringify(drawn.plots) !== JSON.stringify(state.plots)) memory.current.put({ plots: drawn.plots });
-      }
+      await planHouse(known?.rooms || [{ id: 'drive', name: 'Drive', parent: 'hall', files: 0 }]);
+      if (left) return;
       engine = new House(canvas.current, {
         library,
         night,
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        plain: isTv,
         sound,
         onAct: (run, act) => onAct(run, act),
         onFocus: (act) => onFocus(act),
@@ -298,8 +334,12 @@ export default function HousePage() {
   // Put changes on the shelves without moving the person.
   const restock = useEffectEvent(() => {
     const engine = house.current;
-    if (place.type !== 'vault' || !vault.unlocked || !engine || engine.busy) return;
+    if (place.type !== 'vault' || !vault.unlocked || !engine || engine.busy || engine.passage) return;
     const spot = engine.eye.clone();
+    const before = current.current.rooms.get('vault').long;
+    fitVault(current.current);
+    setPlan({ ...current.current });
+    spot.z += (current.current.rooms.get('vault').long - before) / 2; // as far from the door as before
     const [yaw, pitch] = [engine.yaw, engine.pitch];
     travel(async () => {
       await engine.enter((kit) => {

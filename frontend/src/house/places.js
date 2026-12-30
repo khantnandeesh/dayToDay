@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { moves } from './merge';
+import { join, moves } from './merge';
 import { add, ball, box, fluted, grounded, group, halo, plate, random, ring, rod, soften, wall } from './kit';
 import { bell, clayLamp, cusped, jaali, jhoola, kalash, mandalaLeaf, matkas, mehrab, pillar, rangoli, rosette, roundFrame, samai, stand, tiles, toran, tulsi, turned, urli } from './craft';
 import { bookcase, closet, curtain, depositBoxes, dial, driveFile, folderDoor, namedBox, painting, pendant, plant, sofa, switches, table, vaultDoor, vaultItem } from './objects';
-import { openPassage } from './passage';
-import { MAX_FILES, MAX_FOLDERS, arrange } from './plan';
+import { openPassage, wayTo } from './passage';
+import { GARDEN_HAS, HALL_HAS, MAX_FILES, aisles, arrange, outline, treesOf, vaultOf } from './plan';
 import { ART, identityOf } from './identity';
 import { passwordHealth } from '@/lib/vault-health';
 
@@ -13,6 +13,7 @@ import { passwordHealth } from '@/lib/vault-health';
  * blocks: boxes on the floor nobody can walk through, as [left, right, near, far].
  * acts: things that can be used, with where to stand and where to look.
  * surface(x, z) names what is underfoot, and roomy(x, y, z) says where the camera may float when zoomed out.
+ * later: more to build, piece by piece, before anyone sees the place.
  * An act with a door also has { door, leaf, hide, round }, and `from` names the spawn just inside it:
  * the leaf is out of the way while someone arrives, and `hide` is what fills the opening otherwise.
  */
@@ -27,20 +28,32 @@ const doing = (act) => ({ type: 'do', act });
 
 /**
  * A door that stays as it was left. Open, it shows the passage behind it, and can be closed again.
- * `id` is the inner of the two rooms it joins, so both of its ends agree. `bare` has no leaf while open.
+ * `id` is the inner of the two rooms it joins. The door itself is at the outer one, so on the inner side there is only
+ * an opening, with the passage always in view and the door at its other end. `way` is what the passage is made from.
  */
-function keepsOpen(kit, root, mind, act, id, seen, bare = false) {
-  const { door, leaf, swing } = act;
+function keepsOpen(kit, root, mind, act, id, way, later) {
+  const { door, swing } = act;
+  const inner = way.end === 1;
   let beyond = null;
-  if (mind.has('open', id)) {
-    beyond = openPassage(kit, root, door, seen);
-    if (bare) leaf.visible = false;
-    else swing(1);
+  const show = () => {
+    const passage = openPassage(kit, root, door, way);
+    beyond = passage.root;
+    beyond.leaf = passage.leaf;
+    if (inner && passage.leaf) passage.leaf.visible = !mind.has('open', id);
+    return beyond;
+  };
+  if (inner) later.push(show);
+  else if (way.stands !== false && mind.has('open', id)) {
+    later.push(show);
+    swing(1);
   }
   const close = async (engine) => {
     mind.mark('open', id, false);
     engine.sound.door();
-    leaf.visible = true;
+    if (inner) {
+      if (beyond.leaf) beyond.leaf.visible = true;
+      return;
+    }
     await engine.tween(0.8, (part) => swing(1 - THREE.MathUtils.smootherstep(part, 0, 1)));
     beyond.visible = false;
     engine.refreshShadows();
@@ -51,8 +64,12 @@ function keepsOpen(kit, root, mind, act, id, seen, bare = false) {
     beyond: () => beyond,
     isOpen: () => mind.has('open', id) && Boolean(beyond),
     also: () => (act.isOpen() ? { label: 'Close the door', run: doing(close) } : null),
+    // Back in the room after a look down the passage: its door still stands open
+    standOpen() {
+      if (beyond) beyond.visible = true;
+      else join(show());
+    },
   });
-  return beyond;
 }
 
 /** The lamps of a room, on or off as they were left. The light that comes from anywhere else stays. */
@@ -127,7 +144,8 @@ function shadows(lamp, [left, right, bottom, top, far], size = matchMedia('(poin
 
 // --- Garden and hall ---
 
-export function buildHome(kit, mind) {
+export function buildHome(kit, mind, plan) {
+  const later = [];
   const { night } = kit;
   const root = new THREE.Group();
   const acts = [];
@@ -135,7 +153,8 @@ export function buildHome(kit, mind) {
   const [x, z] = [W / 2, D / 2];
   const T = 0.16;
 
-  const follow = [sky(kit, root), ...garden(kit, root)];
+  const { wings, built } = buildings(kit, root, plan);
+  const follow = [sky(kit, root), ...garden(kit, root, plan, built)];
 
   const ochre = kit.wall('#e2b87e');
   const teal = kit.paint('#1f6466');
@@ -146,15 +165,14 @@ export function buildHome(kit, mind) {
   wall(root, W, H, kit.plaster, [0, 0, z], Math.PI, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
   wall(root, W + T * 2, H + 0.1, ochre, [0, 0, z + T], 0, [{ x: 0, width: 1.5, height: 2.35 }, ...windows], T / 2);
   wall(root, W, H, kit.limewash, [0, 0, -z], 0, [{ x: 0, y: 1.42, radius: 1.24 }]);
-  wall(root, D, H, kit.plaster, [-x, 0, 0], LEFT, [{ x: 0.6, width: 1.1, height: 2.15 }]);
+  wall(root, D, H, kit.plaster, [-x, 0, 0], LEFT, [{ x: -HALL_HAS.drive, width: 1.1, height: 2.15 }]);
   const side = { x: 0.4, y: 0.75, width: 3, height: 1.65 };
   wall(root, D, H, kit.plaster, [x, 0, 0], RIGHT, [side], T / 2);
   wall(root, D + T * 2, H + 0.1, ochre, [x + T, 0, 0], LEFT, [{ ...side, x: -0.4 }], T / 2);
-  // The passage to Drive runs through this side, so it steps aside while someone is in it.
-  const annex = moves(wall(root, D + T * 2, H + 0.1, ochre, [-x - 2.4, 0, 0], RIGHT));
-  box(root, [2.4, H + 0.1, 0.1], ochre, [-x - 1.2, H / 2 + 0.05, z + 0.1], { round: 0 });
+  // The passage to Drive runs through this side, so it steps aside while someone is indoors.
+  const west = moves(wall(root, D + T * 2, H + 0.1, ochre, [-x - T, 0, 0], RIGHT, [], T / 2));
   const dado = kit.wall('#9c4a33');
-  for (const [from, to] of [[-x - 2.4, -0.86], [0.86, x + T]]) box(root, [to - from, 0.68, 0.02], dado, [(from + to) / 2, 0.34, z + T + 0.012], { round: 0.004 });
+  for (const [from, to] of [[-x - T, -0.86], [0.86, x + T]]) box(root, [to - from, 0.68, 0.02], dado, [(from + to) / 2, 0.34, z + T + 0.012], { round: 0.004 });
   add(root, sheet(W, D), kit.ceiling, [0, H, 0], { rotate: [Math.PI / 2, 0, 0] });
   for (let beam = -2; beam <= 2; beam += 1) box(root, [W, 0.16, 0.13], kit.oak, [0, H - 0.08, beam * 1.75], { round: 0.008 });
   for (const [width, position, turn] of [[4.25, [-2.87, 0.06, z - 0.012], 0], [4.25, [2.87, 0.06, z - 0.012], 0], [3.6, [-3.2, 0.06, -z + 0.012], 0], [3.6, [3.2, 0.06, -z + 0.012], 0], [D, [x - 0.012, 0.06, 0], LEFT]]) {
@@ -196,14 +214,15 @@ export function buildHome(kit, mind) {
   acts.push({ ...lock, stand: at(0, z - 1.6), reach: 3.6, enabled: () => !outside });
 
   // Inside
-  dhurrie(kit, root, [2.5, 3.4], [2.6, 0.03, 0.5], '#a3432f', LEFT);
-  walkway(kit, root, [1.9, 8.2], [0, 0.024, 0.05]);
-  const couch = sofa(kit, root, [4.35, 0.02, 0.5], RIGHT);
-  table(kit, root, [2.75, 0.04, 0.5]);
-  const chair = kit.put(root, 'chair', [2.1, 0.04, 2.35], { size: 0.92, turn: 2.5 });
-  grounded(kit, root, [1.4, 1.4], [2.1, 0.022, 2.35]);
+  const { walk, rug, sofa: couchAt, table: tableAt, chair: chairAt, swing: swingAt, pots, plants, bowl, cabinet, niches } = HALL_HAS;
+  dhurrie(kit, root, [rug[3], rug[2]], [rug[0], 0.03, rug[1]], '#a3432f', LEFT);
+  walkway(kit, root, [walk[2], walk[3]], [walk[0], 0.024, walk[1]]);
+  const couch = sofa(kit, root, [couchAt[0], 0.02, couchAt[1]], RIGHT);
+  table(kit, root, [tableAt[0], 0.04, tableAt[1]]);
+  const chair = kit.put(root, 'chair', [chairAt[0], 0.04, chairAt[1]], { size: 0.92, turn: 2.5 });
+  grounded(kit, root, [1.4, 1.4], [chairAt[0], 0.022, chairAt[1]]);
   soften(kit, root, W, D, H);
-  const swing = jhoola(kit, root, [-2.95, 0.02, 1.75], H - 0.18);
+  const swing = jhoola(kit, root, [swingAt[0], 0.02, swingAt[1]], H - 0.18);
   const curtains = [
     ...windows.map((place) => ({ ...curtain(kit, root, 2.7, 2.5, [place.x, 2.72, z - 0.19], 0), look: at(place.x, z, 1.6), stand: at(place.x * 0.72, z - 1.7) })),
     { ...curtain(kit, root, 3.7, 2.5, [x - 0.19, 2.72, 0.4], LEFT), look: at(x, 0.4, 1.7), stand: at(x - 1.6, 2.2) },
@@ -230,8 +249,8 @@ export function buildHome(kit, mind) {
     sway: () => new THREE.Vector3(0, (pole - low) * (1 - Math.cos(swing.rotation.x)), -(pole - low) * Math.sin(swing.rotation.x)),
   });
   // A tall lamp burns in a carved niche on each side of the strongroom
-  for (const side of [-1, 1]) {
-    const niche = group(root, [side * 2.06, 0.02, -z]);
+  for (const across of niches) {
+    const niche = group(root, [across, 0.02, -z]);
     box(niche, [0.86, 2.5, 0.01], kit.wall('#a34b34'), [0, 1.25, 0.008], { round: 0, shadow: false });
     for (const edge of [-1, 1]) box(niche, [0.04, 2.7, 0.24], kit.walnut, [edge * 0.47, 1.35, 0.12], { round: 0.006 });
     mehrab(kit, niche, [0.98, 2.7], [0, 0, 0.25], { border: 0.09, crown: 0.24, depth: 0.045, spring: 0.72, lobes: 5 });
@@ -239,27 +258,27 @@ export function buildHome(kit, mind) {
     samai(kit, niche, [0, 0.05, 0.19], { size: 1.18 });
     halo(kit, niche, 1.05, [0, 1.2, 0.02]);
   }
-  matkas(kit, root, [-4.4, 0.02, -z + 0.42], { size: 1.15 });
-  grounded(kit, root, [1, 1], [-4.4, 0.022, -z + 0.42]);
-  plant(kit, root, [-4.4, 0.02, 3.8], 1.35);
-  box(root, [0.62, 0.1, 0.62], kit.stone, [-1.32, 0.07, 3.85], { round: 0.015 });
-  urli(kit, root, [-1.32, 0.12, 3.85], 1.15);
-  plant(kit, root, [4.4, 0.02, 2.75], 1.15);
+  matkas(kit, root, [pots[0], 0.02, pots[1]], { size: 1.15 });
+  grounded(kit, root, [1, 1], [pots[0], 0.022, pots[1]]);
+  for (const [px, pz, size] of plants) plant(kit, root, [px, 0.02, pz], size);
+  box(root, [0.62, 0.1, 0.62], kit.stone, [bowl[0], 0.07, bowl[1]], { round: 0.015 });
+  urli(kit, root, [bowl[0], 0.12, bowl[1]], 1.15);
   const globe = pendant(kit, root, [0, H, 0.45], 1.05, { floor: null, reach: 2.6 });
   const lamps = lampsOf(root, kit, mind, 'hall', { halos: false });
   acts.push(...lampActs(kit, root, mind, 'hall', [globe], [1.08, 1.28, z - 0.004], Math.PI, () => lamps()).map((act) => ({ ...act, enabled: () => !outside })));
   painting(kit, root, [-3.4, 1.78, -z + 0.002], 0, 'procession', 0.86);
   painting(kit, root, [-x + 0.002, 1.72, 2.75], LEFT, 'cows', 1.45);
-  sideboard(kit, root, [3.4, 0.02, -z + 0.27]);
+  sideboard(kit, root, [cabinet[0], 0.02, cabinet[1]]);
 
   const vault = vaultDoor(kit, root, [0, 1.42, -z + 0.02]);
   toran(kit, root, 1.44, [0, 2.36, z - 0.1], { turn: Math.PI, swags: 3, drop: 0.09, strands: 0.3, size: 0.02 });
   box(root, [2.6, 0.06, 0.9], kit.stone, [0, 0.04, -z + 0.42], { round: 0.02 });
   acts.push({ object: vault.door, label: 'Open the vault', stand: at(0, -1.7), look: at(0, -z, 1.42), reach: 8, enabled: () => !outside, run: { type: 'vault' }, door: vault.door, leaf: vault.leaf, swing: vault.swing, slow: 3, round: true, from: 'vault' });
-  const drive = folderDoor(kit, root, 'Drive', [-x, 0.02, -0.6], LEFT, { look: identityOf(null) });
-  const toDrive = { object: drive.door, label: 'Open Drive', stand: at(-3.2, -0.6), look: at(-x, -0.6, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, door: drive.door, leaf: drive.leaf, swing: drive.swing, from: 'drive' };
+  const driveZ = HALL_HAS.drive;
+  const drive = folderDoor(kit, root, 'Drive', [-x, 0.02, driveZ], LEFT, { look: identityOf(null) });
+  const toDrive = { object: drive.door, label: 'Open Drive', stand: at(-3.2, driveZ), look: at(-x, driveZ, 1.4), reach: 6, enabled: () => !outside, run: { type: 'folder', id: null, name: 'Drive' }, door: drive.door, leaf: drive.leaf, swing: drive.swing, from: 'drive' };
   const indoors = group(root); // what must not be seen from the garden
-  keepsOpen(kit, indoors, mind, toDrive, 'drive', { title: 'Drive', look: identityOf(null) });
+  keepsOpen(kit, indoors, mind, toDrive, 'drive', { ...wayTo(plan, 'drive'), end: 0 }, later);
   acts.push(toDrive);
 
   // Light
@@ -281,12 +300,14 @@ export function buildHome(kit, mind) {
   let drawn = mind.state.drawn ? 1 : 0;
   let rock = 0.022;
   for (const { draw } of curtains) draw(drawn);
-  annex.visible = false;
+  west.visible = false;
+  wings.visible = false;
   return {
     root,
     acts,
     vault,
     lamps,
+    later,
     heart: new THREE.Vector3(1, 1.5, 0.8),
     within,
     air: night ? 'night' : 'day',
@@ -299,25 +320,26 @@ export function buildHome(kit, mind) {
     reach: (spot) => (within(spot.x, spot.z) ? 4.2 : 10),
     roomy(px, py, pz) {
       if (within(px, pz)) return Math.abs(px) < x - 0.15 && Math.abs(pz) < z - 0.15 && py > 0.25 && py < H - 0.3;
-      return py > 0.3 && Math.hypot(px, pz) < 45 && (pz > z + 1.2 || px > x + 1.2 || px < -x - 3.6);
+      return py > 0.3 && Math.hypot(px, pz) < 45 && (pz > z + 1.2 || px > x + 1.2 || px < -x - 1.2) && (py > 3.6 || !built.some(([left, right, top, bottom]) => px > left - 0.4 && px < right + 0.4 && pz > top - 0.4 && pz < bottom + 0.4));
     },
     fog: night ? ['#20262f', 30, 160] : ['#c4cfcf', 45, 260],
     bounds: [-13, 13, -z + 0.1, 17],
     blocks: [
-      [-x - 2.5, -0.75, z - 0.12, z + 0.22], [0.75, x + 0.2, z - 0.12, z + 0.22],
-      [-x - 2.5, -x, -z, z], [x, x + 0.25, -z, z],
+      [-x - 0.2, -0.75, z - 0.12, z + 0.22], [0.75, x + 0.2, z - 0.12, z + 0.22],
+      [-x - 0.25, -x, -z, z], [x, x + 0.25, -z, z], ...built,
       [3.85, 4.9, -0.75, 1.75], [2.25, 3.25, 0, 1], [2.5, 4.3, -z, -z + 0.5], [1.65, 2.6, 1.9, 2.8], [-4.75, -4.05, -z, -z + 0.75], [-3.75, -2.15, 1.38, 2.12], [-1.68, -0.96, 3.5, 4.2], [-2.6, -1.52, -z, -z + 0.32], [1.52, 2.6, -z, -z + 0.32], [-4.75, -4.05, 3.45, 4.2],
       // Out in the garden: the flower beds, the bench, the lamp and the nearer trees
-      [-7.5, -1.2, z, 6.3], [1.2, 5.4, z, 5.85], [1.2, 1.85, 5.85, 6.3], [-3.45, -2.35, 8.4, 9.5], [3.9, 5.3, 7.7, 8.7], [-9, -8.2, 9, 9.8], [8.5, 9.5, 5.9, 6.9], [11.1, 11.9, 11.8, 12.6],
+      [-5.4, -1.2, z, 5.85], [1.2, 5.4, z, 5.85], [-3.45, -2.35, 8.4, 9.5], [3.9, 5.3, 7.7, 8.7], ...treesOf(plan).map((tree) => [tree.x - 0.4, tree.x + 0.4, tree.z - 0.4, tree.z + 0.4]),
     ],
     /** Going in or out always leads through the front door. */
     route: (from, to) => (from.z > z === to.z > z ? [to] : [at(0, from.z > z ? z + 1.3 : z - 1.1), at(0, from.z > z ? z - 1.1 : z + 1.3), to]),
-    spawns: { start: facing(at(1.1, 14.5), at(0, 0, 2.1)), hall: facing(at(0, 3), at(0, -z, 1.5)), vault: facing(at(0, -2), at(0, 4)), drive: facing(at(-3.4, -0.6), at(4, 0)) },
+    spawns: { start: facing(at(1.1, 14.5), at(0, 0, 2.1)), hall: facing(at(0, 3), at(0, -z, 1.5)), vault: facing(at(0, -2), at(0, 4)), drive: facing(at(-3.4, driveZ), at(4, 0)) },
     view: (spot) => follow.forEach((move) => move(spot)),
     tick(delta, time, eye) {
       const { locked } = mind.state;
       const crossed = outside !== (outside = eye.z > z);
-      annex.visible = outside;
+      west.visible = outside;
+      wings.visible = outside;
       indoors.visible = !outside;
       const near = !locked && Math.hypot(eye.x, eye.z - z) < 3.4 ? 1 : 0;
       open += (near - open) * Math.min(1, delta * 4);
@@ -350,8 +372,8 @@ function windowFrame(kit, parent, place, turn, { width, height }, paint) {
 function roof(kit, root, W, D, H) {
   const rise = 2.1;
   const over = 0.55;
-  const span = W / 2 + 2.4 / 2 + over;
-  const middle = -1.2;
+  const span = W / 2 + over;
+  const middle = 0;
   const slope = Math.hypot(span, rise);
   const tilt = Math.atan2(rise, span);
   for (const side of [-1, 1]) {
@@ -372,6 +394,49 @@ function roof(kit, root, W, D, H) {
   // A pierced screen lets the loft breathe
   box(root, [1.5, 0.7, 0.02], kit.black, [middle, H + 0.62, D / 2 + 0.19], { round: 0 });
   jaali(root, [1.44, 0.64], [middle, H + 0.62, D / 2 + 0.22], kit.wall('#efe0c4'), { cell: 0.16 });
+}
+
+/**
+ * The rest of the house from outside: every room and passage of the plan, where it stands and as large as it is, in the
+ * colour it has indoors. `wings` are the parts the hall opens on to and the ones behind it, which are not there for
+ * someone who is inside.
+ */
+function buildings(kit, root, { rooms }) {
+  // Whatever no window of the hall looks out on is only there for someone in the garden
+  const [wings, others] = [moves(group(root)), group(root)];
+  const beside = ([, right, , bottom]) => (bottom > 4.7 || right > 5.2 ? others : wings);
+  const built = [];
+  const [dado, coping, terrace] = [kit.wall('#9c4a33'), kit.wall('#a34b34'), kit.wall('#d9c3a0')];
+  const block = (parent, [left, right, top, bottom], height, material) => {
+    const [across, deep, px, pz] = [right - left, bottom - top, (left + right) / 2, (top + bottom) / 2];
+    for (const [width, turn, spot] of [[across, 0, [px, 0, bottom]], [across, Math.PI, [px, 0, top]], [deep, LEFT, [right, 0, pz]], [deep, RIGHT, [left, 0, pz]]]) wall(parent, width, height, material, spot, turn, [], 0.1);
+    add(parent, sheet(across, deep), terrace, [px, height - 0.12, pz], { rotate: [-Math.PI / 2, 0, 0] });
+    box(parent, [across + 0.06, 0.62, deep + 0.06], dado, [px, 0.31, pz], { round: 0 });
+    for (const [edgeX, edgeZ, wide, long] of [[px, bottom, across + 0.24, 0.2], [px, top, across + 0.24, 0.2], [left, pz, 0.2, deep + 0.24], [right, pz, 0.2, deep + 0.24]]) box(parent, [wide, 0.09, long], coping, [edgeX, height + 0.04, edgeZ], { round: 0.014 });
+  };
+  for (const room of rooms.values()) {
+    if (room.id === 'hall' || Math.hypot(room.x, room.y - 8) > 60) continue;
+    const look = identityOf(room.id === 'drive' ? null : room.id);
+    const area = outline(room, 0.25);
+    built.push(area, ...aisles(room));
+    const parent = beside(area);
+    block(parent, area, 3.35, kit.wall(room.id === 'vault' ? '#c98a5e' : look.wall));
+    for (const part of aisles(room)) block(beside(part), part, 2.8, kit.wall('#e2b87e'));
+    // Blind arches break up the walls, as on the front of a haveli
+    const [left, right, top, bottom] = area;
+    const arch = kit.wall(room.id === 'vault' ? '#a34b34' : look.door);
+    const faces = [
+      [right - left, 0, (off) => [(left + right) / 2 + off, 0.72, bottom + 0.012]],
+      [right - left, Math.PI, (off) => [(left + right) / 2 + off, 0.72, top - 0.012]],
+      [bottom - top, LEFT, (off) => [right + 0.012, 0.72, (top + bottom) / 2 + off]],
+      [bottom - top, RIGHT, (off) => [left - 0.012, 0.72, (top + bottom) / 2 + off]],
+    ];
+    for (const [length, turn, spot] of faces) {
+      const count = Math.floor((length - 0.8) / 1.9);
+      for (let index = 0; index < count; index += 1) add(parent, new THREE.ShapeGeometry(new THREE.Shape(cusped(0.92, 1.75, { spring: 0.62, lobes: 5 }))), arch, spot((index - (count - 1) / 2) * 1.9), { rotate: [0, turn, 0], shadow: false });
+    }
+  }
+  return { wings, built };
 }
 
 /** The little brass pot that crowns a roof. */
@@ -548,7 +613,7 @@ function flagstone(next, radius) {
 }
 
 /** Returns what has to move with the person looking. */
-function garden(kit, root) {
+function garden(kit, root, plan, built) {
   const next = random(17);
   const between = (low, high) => low + next() * (high - low);
 
@@ -571,26 +636,22 @@ function garden(kit, root) {
   const ground = walkable(add(root, lawnShape(), lawn, [0, -0.02, 0], { rotate: [-Math.PI / 2, 0, 0] }));
   ground.receiveShadow = true;
 
-  for (let step = 0; step < 10; step += 1) {
-    if (step === 0) continue; // the porch is here
-    const stone = walkable(add(root, flagstone(next, between(0.5, 0.58)), kit.stone, [Math.sin(step * 0.9) * 0.2, 0, 5.55 + step * 1.16], { rotate: [0, between(-0.3, 0.3), 0] }));
+  const { stones, lamps, beds: front, tulsi: holy, bench, post: letters } = GARDEN_HAS;
+  for (const [px, pz] of stones) {
+    const stone = walkable(add(root, flagstone(next, between(0.5, 0.58)), kit.stone, [px, 0, pz], { rotate: [0, between(-0.3, 0.3), 0] }));
     stone.receiveShadow = true;
   }
   // Lamps on stone posts, as on the way up to a temple
-  for (let post = 0; post < 4; post += 1) {
-    for (const side of [-1, 1]) {
-      const lamp = [side * 1.4, 0, 7.6 + post * 2.4];
-      turned(root, [[0.11, 0], [0.11, 0.05], [0.07, 0.08], [0.05, 0.14], [0.055, 0.34], [0.045, 0.4], [0.085, 0.46], [0.09, 0.49], [0, 0.49]], kit.stone, lamp, 20);
-      clayLamp(kit, root, [lamp[0], 0.49, lamp[2]], 1.5);
-      halo(kit, root, 0.85, [lamp[0], 0.035, lamp[2]], [-Math.PI / 2, 0, 0]);
-    }
+  for (const [px, pz] of lamps) {
+    turned(root, [[0.11, 0], [0.11, 0.05], [0.07, 0.08], [0.05, 0.14], [0.055, 0.34], [0.045, 0.4], [0.085, 0.46], [0.09, 0.49], [0, 0.49]], kit.stone, [px, 0, pz], 20);
+    clayLamp(kit, root, [px, 0.49, pz], 1.5);
+    halo(kit, root, 0.85, [px, 0.035, pz], [-Math.PI / 2, 0, 0]);
   }
 
   // Flower beds along the front, edged in stone
   const [shrubs, ferns, daisies, flowers] = [[], [], [], []];
   const turn = () => next() * Math.PI * 2;
-  for (const side of [-1, 1]) {
-    const [from, to] = side < 0 ? [-7.3, -1.35] : [1.35, 5.2];
+  for (const [from, to] of front) {
     const [width, middle] = [to - from, (from + to) / 2];
     box(root, [width, 0.1, 0.95], kit.soil, [middle, 0.02, 5.22], { round: 0.02 });
     for (let edge = 0; edge < width / 0.34; edge += 1) box(root, [0.32, 0.14, 0.12], kit.stone, [from + 0.17 + edge * 0.34, 0.045, 5.75], { round: 0.03, rotate: [0, between(-0.05, 0.05), between(-0.03, 0.03)] });
@@ -606,7 +667,7 @@ function garden(kit, root) {
 
   // A lawn that wants mowing, thickest where you walk
   const small = matchMedia('(pointer: coarse)').matches ? 0.5 : 1;
-  const free = (x, z) => !((x > -7.9 && x < 5.6 && z < 5.95) || (Math.abs(x) < 2.1 && z < 6.5) || Math.hypot(x + 2.9, z - 8.95) < 0.75 || (Math.abs(x) < 0.85 && z > 4 && z < 16.6) || (x < 0 && Math.abs(z + 0.6) < 1.2));
+  const free = (x, z) => !((x > -5.6 && x < 5.6 && z < 5.95) || (Math.abs(x) < 2.1 && z < 6.5) || Math.hypot(x + 2.9, z - 8.95) < 0.75 || (Math.abs(x) < 0.85 && z > 4 && z < 16.6) || built.some(([left, right, top, bottom]) => x > left - 0.25 && x < right + 0.25 && z > top - 0.25 && z < bottom + 0.25));
   const sow = (count, picks, [low, high], reach) => {
     // Three beds, so the ones behind you need not be drawn
     const beds = [[], [], []];
@@ -643,15 +704,11 @@ function garden(kit, root) {
     box(root, [0.54, 0.09, 0.54], coping, [side * 1.72, 1.16, 16.6], { round: 0.02 });
     kalash(kit, root, [side * 1.72, 1.2, 16.6], { size: 1.35 });
   }
-  letterbox(kit, root, [2.3, 0, 15.9], -0.35);
-  tulsi(kit, root, [-2.9, 0, 8.95]);
-  kit.put(root, 'bench', [4.6, 0, 8.2], { turn: -0.35 });
+  letterbox(kit, root, [letters[0], 0, letters[1]], -0.35);
+  tulsi(kit, root, [holy[0], 0, holy[1]]);
+  kit.put(root, 'bench', [bench[0], 0, bench[1]], { turn: bench[2] });
 
-  const view = trees(kit, root, [
-    { kind: 'ash', x: -8.6, z: 9.4, size: 1.35 }, { kind: 'oak', x: 9, z: 6.4, size: 1.55 }, { kind: 'oak', x: -12.8, z: 3.4, size: 1.7 },
-    { kind: 'ash', x: 11.5, z: 12.2, size: 1.45 }, { kind: 'ash', x: 8.4, z: -6.5, size: 1.7 }, { kind: 'oak', x: -12.5, z: 14.5, size: 1.5 },
-    { kind: 'ash', x: -13, z: -7, size: 1.9 }, { kind: 'oak', x: 16, z: -2, size: 1.9 },
-  ]);
+  const view = trees(kit, root, treesOf(plan));
   return [view];
 }
 
@@ -687,10 +744,8 @@ const inside = ([left, right, near, far], blocks, height) => (x, y, z) =>
 
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size));
 
-export function buildVault(kit, items, types) {
-  const root = new THREE.Group();
-  const acts = [];
-  const blocks = [];
+/** What goes into each cupboard of the vault: a kind of thing, or a part of it when there is much of it. */
+export function cupboardsOf(items, types) {
   const names = Object.keys(types);
   const rank = (item) => (names.includes(item.type) ? names.indexOf(item.type) : names.length);
   const groups = new Map();
@@ -698,11 +753,17 @@ export function buildVault(kit, items, types) {
     const name = types[item.type]?.label || 'Other';
     groups.set(name, [...(groups.get(name) || []), item]);
   }
-  const closets = [...groups].flatMap(([name, list]) => chunk(list, 12).map((part, index, all) => ({ name: all.length > 1 ? `${name} ${index + 1}` : name, items: part })));
+  return [...groups].flatMap(([name, list]) => chunk(list, 12).map((part, index, all) => ({ name: all.length > 1 ? `${name} ${index + 1}` : name, items: part })));
+}
+
+export function buildVault(kit, items, types) {
+  const root = new THREE.Group();
+  const acts = [];
+  const blocks = [];
+  const closets = cupboardsOf(items, types);
 
   const [W, H] = [6.6, 3.1];
-  const rows = Math.max(1, Math.ceil(closets.length / 2));
-  const L = Math.max(8, rows * 2.3 + 4.6);
+  const { long: L, cupboards } = vaultOf(closets.length);
   shell(kit, root, W, L, H, { floor: kit.oxide, wall: kit.wall('#e3cda6') }, { start: [{ x: 0, y: 1.42, radius: 1.24 }] });
   const lid = add(root, sheet(W, L), kit.ceiling, [0, H, 0], { rotate: [Math.PI / 2, 0, 0], shadow: false });
   lid.receiveShadow = false;
@@ -729,8 +790,8 @@ export function buildVault(kit, items, types) {
   acts.push({ object: exit, label: 'Leave the vault', stand: at(0, L / 2 - 1.2), look: at(0, L / 2, 1.42), run: { type: 'home', from: 'vault' }, door: exit, hide: [glow], round: true, from: 'start' });
 
   closets.forEach((entry, index) => {
-    const left = index % 2 === 0;
-    const z = L / 2 - 3.7 - Math.floor(index / 2) * 2.3;
+    const left = cupboards[index].side < 0;
+    const z = L / 2 - cupboards[index].along;
     const x = (left ? -1 : 1) * (W / 2 - 0.62);
     const made = closet(kit, root, entry.name, [x, 0, z], left ? LEFT : RIGHT);
     const inward = left ? 1 : -1;
@@ -801,7 +862,6 @@ export function buildVault(kit, items, types) {
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
     root, acts, blocks, bounds,
-    size: L,
     air: 'vault',
     surface: (px) => (Math.abs(px) < 0.85 ? 'rug' : 'stone'),
     roomy: inside(bounds, blocks, H - 0.2),
@@ -823,21 +883,25 @@ export function buildVault(kit, items, types) {
 }
 
 
-/** One folder is one room: a door for each folder inside it, and a shelf for its files. */
-/** Doors on the left, shelves on the right, both in the order they were made, so nothing moves when something is added. */
-export function buildFolder(kit, mind, { id, name, parentId, parentName, folders, files }, kindOf) {
+/** One folder is one room: a door for each folder inside it, and shelves for its files. All of it stands where the plan says. */
+export function buildFolder(kit, mind, plan, { id, name, folders, files }, kindOf) {
   const look = identityOf(id);
+  const later = [];
   const root = new THREE.Group();
   const acts = [];
   const blocks = [];
   // The first part of an id is the moment it was made.
   const oldestFirst = (a, b) => (a.id < b.id ? -1 : 1);
-  const doors = [...folders].sort(oldestFirst).slice(0, MAX_FOLDERS);
-  const shelves = chunk(files.slice(0, MAX_FILES).sort(oldestFirst), 12);
-  const plan = arrange(doors.length, files.length); // the map is drawn from the same
-  const slots = [...plan.doors.map((slot, index) => ({ ...slot, kind: 'door', entry: doors[index] })), ...plan.shelves.map((slot, index) => ({ ...slot, kind: 'shelf', entry: shelves[index] }))];
-  const L = plan.length;
-  const [W, H] = [6, 3];
+  const key = id || 'drive';
+  const room = plan.rooms.get(key);
+  const [W, H, L] = [room.half * 2, 3, room.long];
+  const names = new Map(folders.map((folder) => [folder.id, folder.name]));
+  const shelves = chunk([...files].sort(oldestFirst).slice(0, MAX_FILES), 12);
+  const placed = ({ side, along }) => ({ side, z: L / 2 - along });
+  const slots = [
+    ...room.doors.filter((door) => names.has(door.id)).map((door) => ({ ...placed(door), kind: 'door', entry: { id: door.id, name: names.get(door.id) } })),
+    ...arrange({ ...room, files: files.length }).shelves.slice(0, shelves.length).map((slot, index) => ({ ...placed(slot), row: slot.row, kind: 'shelf', entry: shelves[index] })),
+  ];
   const spotOf = (slot) => slot.z;
 
   const holes = { left: [], right: [], start: [{ x: 0, width: 1.1, height: 2.15 }] };
@@ -850,7 +914,6 @@ export function buildFolder(kit, mind, { id, name, parentId, parentName, folders
   for (let beam = 1; beam < spans; beam += 1) box(root, [W, 0.15, 0.13], kit.walnut, [0, H - 0.075, -L / 2 + (beam * L) / spans], { round: 0.01, shadow: false });
   const enough = Math.max(1, Math.round(L / 5));
   const lamps = Array.from({ length: enough }, (_, index) => -L / 2 + ((index + 0.5) * L) / enough);
-  const key = id || 'drive';
   const globes = lamps.map((z) => pendant(kit, root, [0, H, z], 0.8, { reach: 2.7, floor: 0.034 }));
   const lit = lampsOf(root, kit, mind, key);
   acts.push(...lampActs(kit, root, mind, key, globes, [0.98, 1.28, L / 2 - 0.004], Math.PI, lit));
@@ -873,12 +936,15 @@ export function buildFolder(kit, mind, { id, name, parentId, parentName, folders
   }
 
   const spawns = { start: facing(at(0, L / 2 - 1), at(0, -L / 2, 1.45)) };
-  const exit = folderDoor(kit, root, `Back to ${parentName}`, [0, 0, L / 2], Math.PI, { back: true });
-  const back = { object: exit.door, label: `Back to ${parentName}`, stand: at(0, L / 2 - 1.5), look: at(0, L / 2, 1.4), run: { type: 'back' }, door: exit.door, leaf: exit.leaf, swing: exit.swing, from: 'start' };
-  keepsOpen(kit, root, mind, back, key, { title: id ? parentName : 'Hall', look: identityOf(id ? parentId : 'hall') }, true);
+  const way = wayTo(plan, key);
+  const outer = room.parent === 'hall' ? 'the hall' : way.near.title;
+  const exit = folderDoor(kit, root, `Back to ${outer}`, [0, 0, L / 2], Math.PI, { back: true, bare: true });
+  const back = { object: exit.door, label: `Back to ${outer}`, stand: at(0, L / 2 - 1.5), look: at(0, L / 2, 1.4), run: { type: 'back' }, door: exit.door, from: 'start' };
+  keepsOpen(kit, root, mind, back, key, { ...way, end: 1 }, later);
   acts.push(back);
-  // The last few doors left open stand open. Each needs a passage behind it, so there is an end to it.
-  const standing = new Set(mind.state.open.filter((entry) => doors.some((folder) => folder.id === entry)).slice(-6));
+
+  // Every door left open shows its passage, up to a number any device can draw
+  const standing = new Set(mind.state.open.filter((entry) => names.has(entry)).slice(-12));
 
   const covers = [];
   for (const slot of slots) {
@@ -889,9 +955,7 @@ export function buildFolder(kit, mind, { id, name, parentId, parentName, folders
       const { door, leaf, swing } = folderDoor(kit, root, slot.entry.name, [wallX, 0, z], turn, { look: identityOf(slot.entry.id) });
       const stand = at(wallX - slot.side * 1.7, z);
       const act = { object: door, label: `Open ${slot.entry.name}`, stand, look: at(wallX, z, 1.4), reach: 7, run: { type: 'folder', id: slot.entry.id, name: slot.entry.name }, door, leaf, swing, from: slot.entry.id };
-      if (standing.has(slot.entry.id)) {
-        keepsOpen(kit, root, mind, act, slot.entry.id, { title: slot.entry.name, look: identityOf(slot.entry.id) });
-      }
+      keepsOpen(kit, root, mind, act, slot.entry.id, { ...wayTo(plan, slot.entry.id), end: 0, stands: standing.has(slot.entry.id) }, later);
       acts.push(act);
       spawns[slot.entry.id] = facing(at(wallX - slot.side * 1.2, z), at(0, z - 2.5, 1.45));
     } else {
@@ -957,8 +1021,8 @@ export function buildFolder(kit, mind, { id, name, parentId, parentName, folders
   const bounds = [-W / 2 + 0.1, W / 2 - 0.1, -L / 2 + 0.1, L / 2 - 0.1];
   return {
     root, acts, blocks, covers, spawns, bounds,
-    size: L,
     lamps: lit,
+    later,
     air: 'room',
     surface: (px, pz) => (Math.abs(px) < 0.85 && Math.abs(pz + 0.2) < L / 2 - 1.3 ? 'rug' : 'wood'),
     roomy: inside(bounds, blocks, H - 0.15),

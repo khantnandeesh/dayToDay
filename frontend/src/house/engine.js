@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breather, canPoint, join, upload } from './merge';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createKit, release } from './kit';
-import { LENGTH, THROUGH, buildPassage } from './passage';
+import { attach, buildPassage, cornersBetween, placeIn } from './passage';
 import { buildWalker } from './walker';
 
 const EYE = 1.62;
@@ -10,15 +10,17 @@ const BODY = 0.3;
 const KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 const TURNS = { ArrowLeft: 1, ArrowRight: -1 };
 const HOLD = 0.28; // seconds of pressing before it means "walk"
+const [AISLE, DOORWAY] = [0.45, 0.24]; // how far from the middle of a passage, and of its doors, there is room for you
 const STRIDE = 5.2; // how fast a stride turns over, per metre
 export const nameOf = (act) => (typeof act.label === 'function' ? act.label() : act.label);
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Walking, looking, using things and moving between places. Knows nothing about vaults or files. */
 export class House {
-  constructor(canvas, { library, night, still, sound, onAct, onFocus, onVeil, onMove }) {
+  constructor(canvas, { library, night, still, plain, sound, onAct, onFocus, onVeil, onMove }) {
     this.canvas = canvas;
     this.still = still; // someone who asked their device for less motion
+    this.eased = plain; // a large screen with little behind it, such as a TV, starts with the plainer picture
     this.sound = sound;
     this.events = { onAct, onFocus, onVeil, onMove };
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -118,10 +120,14 @@ export class House {
   /** Build a place in a scene of its own and send all of it to the graphics card, before anyone sees it. */
   async prepare(build) {
     const place = build(this.kit);
+    const rest = breather();
+    for (const piece of place.later || []) {
+      piece();
+      await rest();
+    }
     // Give the furniture a moment to arrive, so it is standing there when the door opens.
     await Promise.race([this.kit.arrivals(), new Promise((done) => setTimeout(done, 3500))]);
     if (this.gone) return place;
-    const rest = breather();
     await join(place.root, place.acts.flatMap(({ leaf, thing, hide = [] }) => [leaf, thing, ...hide]).filter(Boolean), rest);
     place.lamps?.();
     await upload(this.renderer, place.root, rest);
@@ -183,14 +189,18 @@ export class House {
     release(place.root, this.kit);
   }
 
-  /** Take down where we are, and any passage out of it. */
+  /** Take down where we are, any passage out of it, and the room at its other end. */
   leave() {
+    const { passage, place } = this;
     this.ahead = null;
-    if (this.passage) release(this.passage.root, this.kit);
-    this.passage?.root.removeFromParent();
-    this.passage = null;
-    if (!this.place) return;
-    this.discard(this.place);
+    if (passage) {
+      this.passage = null;
+      passage.root.removeFromParent();
+      release(passage.root, this.kit);
+      for (const { place: room } of passage.rooms) if (room !== place) this.discard(room);
+    }
+    if (!place) return;
+    this.discard(place);
     this.place = null;
   }
 
@@ -235,6 +245,7 @@ export class House {
 
   /** Be somewhere else in the same place, at once. */
   appear(spawn) {
+    if (this.passage) this.close(this.passage.host);
     const { point, look } = this.place.spawns[spawn];
     this.path?.done(false);
     this.rise();
@@ -250,92 +261,134 @@ export class House {
     return this.trip;
   }
 
-  /** Go through a door, along the passage behind it, and out of its other end into the next place. */
-  async pass(act, build, { from = 'start', title, look: identity, onOpen, onArrive }) {
+  /**
+   * Go through a door and along the passage behind it. `end` is the end it is entered at: 0 for the outer room, 1 for the
+   * inner one. While it stands there both rooms do, so it can be walked freely, and back again.
+   * `onArrive` hears which end's room someone is in, every time that changes.
+   */
+  async pass(act, build, { from = 'start', route, near, far, end, onOpen, onArrive }) {
     if (this.still) {
       const entered = await this.enter(build, from);
-      if (entered) onArrive();
+      if (entered) onArrive(1 - end);
       return;
     }
     const trip = this.begin();
+    if (this.passage) this.close(this.passage.rooms.findIndex(({ place }) => place === this.place));
     const next = await this.prepare(build);
     const over = () => this.gone || trip !== this.trip;
     if (over()) {
       this.discard(next);
       return;
     }
-    const passage = buildPassage(this.kit, { round: act.round, title, look: identity });
-    await join(passage.root, [passage.portal]);
+    const passage = buildPassage(this.kit, route, { round: act.round, near, far });
+    await join(passage.root, passage.portals);
     if (over()) {
       release(passage.root, this.kit);
       this.discard(next);
       return;
     }
-    this.passage = passage;
-    passage.surface = act.round ? 'metal' : 'rug';
-    const { door } = act;
-    const outside = door.localToWorld(new THREE.Vector3(0, 0, 0));
-    passage.root.position.set(outside.x, 0.02, outside.z).add(new THREE.Vector3(-Math.sin(door.rotation.y), 0, -Math.cos(door.rotation.y)).multiplyScalar(0.02));
-    passage.root.rotation.y = door.rotation.y;
-    const already = act.isOpen?.();
-    for (const part of [...(act.hide || []), act.beyond?.()]) if (part) part.visible = false;
-    this.place.scene.add(passage.root);
-    passage.root.updateMatrixWorld(true);
-
-    // Where the same passage will be in the next place: its far end at the doorway you come out of
     const arrival = next.acts.find((entry) => entry.door && entry.from === from) || next.acts.find((entry) => entry.door && entry.from === 'start');
-    const away = [...(arrival.hide || []), arrival.leaf, arrival.beyond?.()].filter((part) => part?.visible);
-    for (const part of away) part.visible = false;
-    next.root.updateMatrixWorld(true);
-    const facing = arrival.door.rotation.y;
-    const face = arrival.door.getWorldPosition(new THREE.Vector3());
-    const there = new THREE.Object3D();
-    there.rotation.y = facing + Math.PI;
-    there.position.set(face.x, 0.02, face.z).add(new THREE.Vector3(-Math.sin(facing), 0, -Math.cos(facing)).multiplyScalar(LENGTH + THROUGH));
-    there.updateMatrixWorld();
-    this.ahead = { next, across: there.matrixWorld.clone().multiply(passage.root.matrixWorld.clone().invert()) };
+    const already = act.isOpen?.();
+    const rooms = [{ place: this.place, act, spawn: act.from }, { place: next, act: arrival, spawn: from }];
+    if (end) rooms.reverse();
+    rooms.forEach((room, index) => {
+      attach(passage.root, passage, room.act.door, index);
+      room.matrix = passage.root.matrix.clone();
+      // What is usually behind these doors makes way for the real thing
+      room.away = [...(room.act.hide || []), room.act.beyond?.()].filter((part) => part?.visible);
+      for (const part of room.away) part.visible = false;
+    });
+    Object.assign(passage, { rooms, act, onArrive, surface: act.round ? 'metal' : 'rug', inside: false });
+    this.passage = passage;
+    this.host(end);
     this.refreshShadows();
 
     onOpen();
     if (act.slow) this.sound.vault();
     else if (!already) this.sound.door();
-    const along = (z) => passage.root.localToWorld(new THREE.Vector3(0, 0, z)).setY(EYE);
-    const stroll = async (z) => (await this.walk(along(z), along(z - 6), { free: true, roll: true })) && !over();
-
     if (act.swing && !already) await this.tween(act.slow || 0.7, (part) => act.swing(THREE.MathUtils.smootherstep(part, 0, 1)));
-    if (over() || !(await stroll(-LENGTH * 0.4))) {
-      this.ahead = null;
-      if (over()) this.discard(next);
-      return;
-    }
-
-    // Half way, with the way in out of sight: the place behind goes, and you are in the one ahead.
-    const here = passage.root.worldToLocal(this.eye.clone());
-    const turn = this.yaw - passage.root.rotation.y;
-    passage.root.removeFromParent();
-    this.passage = null;
-    this.leave();
-    this.passage = passage;
-    passage.portal.visible = false;
-    passage.root.rotation.y = there.rotation.y;
-    passage.root.position.copy(there.position);
-    passage.root.updateMatrixWorld();
-    this.eye.copy(passage.root.localToWorld(here));
-    this.yaw = turn + passage.root.rotation.y;
-    next.scene.add(passage.root);
-    this.settle(next);
-    onArrive();
-
-    const reached = await stroll(-LENGTH - THROUGH - 0.75);
-    const { point, look } = next.spawns[from] || next.spawns.start;
-    if (reached) await this.walk(point, look, { free: true });
     if (over()) return;
-    release(passage.root, this.kit);
-    passage.root.removeFromParent();
-    this.passage = null;
-    for (const part of away) part.visible = true;
-    this.refreshShadows();
     this.busy = false;
+    this.stroll(1 - end);
+  }
+
+  /** Put the passage in the room at one of its ends. That is the room you are in, as far as anything can tell. */
+  host(end) {
+    const { passage } = this;
+    const { place, matrix } = passage.rooms[end];
+    const other = passage.rooms[1 - end];
+    passage.host = end;
+    passage.portals.forEach((portal, index) => { portal.visible = index !== end; });
+    matrix.decompose(passage.root.position, passage.root.quaternion, passage.root.scale);
+    place.scene.add(passage.root);
+    passage.root.updateMatrixWorld(true);
+    this.ahead = { next: other.place, across: other.matrix.clone().multiply(matrix.clone().invert()), portal: passage.portals[1 - end] };
+  }
+
+  /** Walk on to an end of the passage and out into the room there. */
+  async stroll(end) {
+    const { passage } = this;
+    const { along } = this.inPassage();
+    const { root, total, ends } = passage;
+    const { point, look } = passage.rooms[end].place.spawns[passage.rooms[end].spawn] || passage.rooms[end].place.spawns.start;
+    // Everything in the room you are in now, though the last of it may be in the other
+    const across = passage.host === end ? new THREE.Matrix4() : this.ahead.across.clone().invert();
+    const out = new THREE.Vector3(ends[end].at[0], 0, ends[end].at[1]);
+    const points = [...cornersBetween(passage, Math.max(0, Math.min(total, along)), end ? total : 0), out].map((spot) => root.localToWorld(spot).setY(EYE));
+    points.push(point.clone().applyMatrix4(across).setY(EYE));
+    return this.walk(points.at(-1), look.clone().applyMatrix4(across), { free: true, along: points });
+  }
+
+  /** Where you are in the passage, if there is one. */
+  inPassage() {
+    const { passage, eye } = this;
+    if (!passage) return null;
+    const { x, z } = passage.root.worldToLocal(eye.clone());
+    return { ...placeIn(passage, { x, z }), x, z };
+  }
+
+  /** On every step: half way the room behind makes way for the one ahead, and once you are out the passage is done with. */
+  advance() {
+    const { passage } = this;
+    if (!passage || this.busy) return;
+    const { along } = this.inPassage();
+    const { total } = passage;
+    if (along > 0.1 && along < total - 0.1) passage.inside = true;
+    if (!passage.inside) return;
+    const end = along > total / 2 + (passage.host ? -0.2 : 0.2) ? 1 : 0;
+    if (end !== passage.host) this.swap(end);
+    else if (along < -0.55 || along > total + 0.55) this.close(end);
+  }
+
+  swap(end) {
+    const { across } = this.ahead;
+    const { passage, path } = this;
+    const turn = new THREE.Euler().setFromRotationMatrix(across, 'YXZ').y;
+    this.eye.applyMatrix4(across);
+    this.yaw += turn;
+    for (const point of path?.points || []) point.applyMatrix4(across);
+    path?.look?.applyMatrix4(across);
+    this.host(end);
+    this.settle(passage.rooms[end].place);
+    passage.onArrive(end);
+  }
+
+  /** Someone has come out at one end, so the passage goes, and the room at the other end with it. */
+  close(end) {
+    const { passage } = this;
+    const [here, there] = [passage.rooms[end], passage.rooms[1 - end]];
+    this.passage = null;
+    this.ahead = null;
+    passage.root.removeFromParent();
+    release(passage.root, this.kit);
+    for (const part of here.away) part.visible = true;
+    this.discard(there.place);
+    // Back where they came from: the door they opened stays open, or falls shut if it is one that does
+    if (here.act === passage.act) {
+      if (here.act.standOpen) here.act.standOpen();
+      else if (here.act.swing) this.tween(1.2, (part) => here.act.swing(1 - THREE.MathUtils.smootherstep(part, 0, 1)));
+    }
+    this.refreshShadows();
   }
 
   veil(on) {
@@ -374,14 +427,12 @@ export class House {
     return [Math.atan2(-way.x, -way.z), Math.atan2(way.y, Math.hypot(way.x, way.z))];
   }
 
-  /** Where someone is: in the room, or part of the way along a passage. */
+  /** Where someone is: in the room, or in a passage, and then as the passage itself measures it. */
   where() {
-    const { passage, eye, yaw, place } = this;
-    if (passage) {
-      const part = -passage.root.worldToLocal(eye.clone()).z / (LENGTH + THROUGH);
-      if (part > 0 && part < 1) return { part, aside: wrap(yaw - passage.root.rotation.y) };
-    }
-    return { x: eye.x, z: eye.z, yaw: wrap(yaw), length: place.size };
+    const { eye, yaw, passage } = this;
+    const spot = this.inPassage();
+    if (spot && spot.along > 0 && spot.along < passage.total) return { passage: true, x: spot.x, z: spot.z, yaw: wrap(yaw - passage.root.rotation.y) };
+    return { x: eye.x, z: eye.z, yaw: wrap(yaw) };
   }
 
   /** Sit down somewhere, until someone starts to walk again. */
@@ -403,17 +454,17 @@ export class House {
   }
 
   /** Walk to a point and end up looking at another. Resolves false if something interrupts it. */
-  walk(point, look = null, { free = false, roll = false, steady = false } = {}) {
+  walk(point, look = null, { free = false, steady = false, along = null } = {}) {
     this.path?.done(false);
     const start = this.eye;
-    const points = free ? [point] : this.place.route?.(start, point) || [point];
+    const points = along || (free ? [point] : this.place.route?.(start, point) || [point]);
     if (this.still) {
       this.eye.set(point.x, point.y || EYE, point.z);
       if (look) [this.yaw, this.pitch] = this.aim(this.eye, look);
       return Promise.resolve(true);
     }
     return new Promise((resolve) => {
-      const path = { points: points.map((entry) => entry.clone()), look, free, roll, steady, stuck: 0, height: look ? point.y : EYE };
+      const path = { points: points.map((entry) => entry.clone()), look: look?.clone(), free, steady, onward: Boolean(along), stuck: 0, height: look ? point.y : EYE };
       path.done = (reached) => {
         if (this.path === path) this.path = null;
         resolve(reached);
@@ -432,6 +483,13 @@ export class House {
   }
 
   blocked(x, z) {
+    const { passage } = this;
+    if (passage) {
+      const { along, aside } = placeIn(passage, passage.root.worldToLocal(new THREE.Vector3(x, 0, z)));
+      const door = along < 0.35 || along > passage.total - 0.35;
+      if (along > -0.75 && along < passage.total + 0.75 && Math.abs(aside) < (door ? DOORWAY : AISLE)) return false;
+      if (this.where().passage) return true;
+    }
     const [left, right, near, far] = this.place.bounds;
     if (x < left + BODY || x > right - BODY || z < near + BODY || z > far - BODY) return true;
     const hits = ([a, b, c, d]) => x > a - BODY && x < b + BODY && z > c - BODY && z < d + BODY;
@@ -477,7 +535,8 @@ export class House {
         ahead += KEYS[key]?.[1] || 0;
         this.yaw += (TURNS[key] || 0) * delta * 1.9;
       }
-      if (side || ahead) {
+      // Whoever just keeps going ahead is taken round the corners of a passage
+      if ((side || ahead) && !(this.path?.onward && !side && ahead > 0)) {
         this.path?.done(false);
         const pace = ((this.keys.has('ShiftLeft') ? 5.2 : 3) * delta) / Math.hypot(side, ahead);
         moved = this.step((Math.cos(this.yaw) * side - Math.sin(this.yaw) * ahead) * pace, (-Math.sin(this.yaw) * side - Math.cos(this.yaw) * ahead) * pace);
@@ -486,6 +545,7 @@ export class House {
     }
     if (this.path) moved = this.follow(this.path, delta);
     if (moved && this.seat) this.rise();
+    this.advance();
     this.tread(moved);
 
     const height = this.path ? this.path.height : moved ? EYE : null;
@@ -513,8 +573,15 @@ export class House {
     const [x, z] = [goal.x - eye.x, goal.z - eye.z];
     const left = Math.hypot(x, z);
     const total = path.points.length > 1 ? 9 : left;
-    // Rolling on means more steps follow, so there is no slowing down at the end.
-    const speed = path.roll ? 2.7 : THREE.MathUtils.clamp(total * 2.4, 0.7, 3.6);
+    // A long passage is walked a little faster, picking up speed and slowing down again
+    let speed = THREE.MathUtils.clamp(total * 2.4, 0.7, 3.6);
+    if (path.onward) {
+      const rest = path.points.reduce((sum, point, index) => sum + point.distanceTo(index ? path.points[index - 1] : eye), 0);
+      path.whole ||= rest;
+      const most = THREE.MathUtils.clamp(path.whole / 5, 2.7, 6);
+      path.speed = Math.min(most, (path.speed || 1.2) + delta * 3.5);
+      speed = Math.min(path.speed, Math.max(0.7, rest * 2.2));
+    }
     const pace = Math.min(left, delta * speed);
     const moved = left > 0.001 ? this.step((x / left) * pace, (z / left) * pace, path.free) : 0;
     path.stuck = moved < pace * 0.35 && left > 0.05 ? path.stuck + delta : 0;
@@ -532,9 +599,8 @@ export class House {
       const ease = Math.min(1, delta * 4.5);
       this.yaw += wrap(yaw - this.yaw) * ease;
       this.pitch += ((last ? pitch : 0) - this.pitch) * ease;
-      if (path.roll && left < 0.08) path.done(true);
-      else if (left < 0.05 && last && Math.abs(wrap(yaw - this.yaw)) < 0.03) path.done(true);
-      else if (left < 0.25 && !last) path.points.shift();
+      if (left < 0.05 && last && Math.abs(wrap(yaw - this.yaw)) < 0.03) path.done(true);
+      else if (left < (path.onward ? 0.42 : 0.25) && !last) path.points.shift();
     } else if (left < 0.06) {
       path.points.shift();
       if (!path.points.length) path.done(true);
@@ -555,7 +621,7 @@ export class House {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
-    if (this.ahead) this.renderAhead();
+    if (this.ahead && this.throughOpening()) this.renderAhead();
     else this.renderer.render(this.place.scene, this.camera);
   }
 
@@ -573,8 +639,10 @@ export class House {
     next.view?.(scout.position);
     const { needsUpdate } = renderer.shadowMap;
     // Only the opening shows it, so only that much of it is drawn.
+    renderer.setScissorTest(false);
     renderer.clear();
-    this.throughOpening();
+    renderer.setScissor(...this.opening);
+    renderer.setScissorTest(true);
     renderer.shadowMap.needsUpdate = !this.ahead.shaded; // nothing moves in there yet
     this.ahead.shaded = true;
     renderer.render(next.scene, scout);
@@ -589,28 +657,40 @@ export class House {
     renderer.autoClear = true;
   }
 
-  /** Limit drawing to the part of the screen that the far opening of the passage covers. */
+  /** The part of the screen that the opening into the other room covers. False when it is out of sight, round a corner or behind you. */
   throughOpening() {
-    const { renderer, camera } = this;
-    const { portal } = this.passage;
+    const { renderer, camera, passage } = this;
+    const { portal } = this.ahead;
+    const { legs, host } = passage;
+    const { along } = this.inPassage();
+    // Nobody can look round two corners
+    if (legs.length > 2 && (host ? along > legs[1].start + legs[1].length : along < legs.at(-2).start)) return false;
     const { width, height, radius = 0 } = portal.geometry.parameters;
     const [across, up] = [width / 2 || radius, height / 2 || radius];
     const { clientWidth, clientHeight } = renderer.domElement;
     const [low, high, corner] = [[1, 1], [-1, -1], new THREE.Vector3()];
     portal.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    let behind = 0;
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       corner.set(x * across, y * up, 0).applyMatrix4(portal.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-      if (corner.z > -0.1) return; // beside us already, so it may cover anything
+      if (corner.z > -0.1) {
+        behind += 1;
+        continue;
+      }
       corner.applyMatrix4(camera.projectionMatrix);
       [corner.x, corner.y].forEach((value, axis) => {
         low[axis] = Math.min(low[axis], value);
         high[axis] = Math.max(high[axis], value);
       });
     }
+    if (behind === 4) return false;
+    if (behind) [low[0], low[1], high[0], high[1]] = [-1, -1, 1, 1]; // beside us already, so it may cover anything
+    if (low[0] >= 1 || high[0] <= -1 || low[1] >= 1 || high[1] <= -1) return false;
     const edge = (value, size) => ((Math.min(1, Math.max(-1, value)) + 1) / 2) * size;
     const [left, bottom] = [edge(low[0], clientWidth) - 2, edge(low[1], clientHeight) - 2];
-    renderer.setScissor(left, bottom, Math.max(0, edge(high[0], clientWidth) - left + 2), Math.max(0, edge(high[1], clientHeight) - bottom + 2));
-    renderer.setScissorTest(true);
+    this.opening = [left, bottom, Math.max(0, edge(high[0], clientWidth) - left + 2), Math.max(0, edge(high[1], clientHeight) - bottom + 2)];
+    return true;
   }
 
   /**
@@ -646,7 +726,7 @@ export class House {
     const { x, z } = this.eye;
     this.sound.setAirOnce(this.place.airAt?.(this.eye) || this.place.air);
     const step = Math.floor(((this.stride + moved) * STRIDE) / (Math.PI * 2) + 0.25);
-    if (moved && step !== this.footfall && this.footfall !== undefined) this.sound.step(this.passage?.surface || this.place.surface(x, z));
+    if (moved && step !== this.footfall && this.footfall !== undefined) this.sound.step(this.where().passage ? this.passage.surface : this.place.surface(x, z));
     this.footfall = step;
   }
 
@@ -658,7 +738,7 @@ export class House {
   /** Hold the camera behind you, as far as the zoom asks and the walls allow: in at once, out again gently. */
   hangBack(delta, moved) {
     const { x, y, z } = this.eye;
-    const wanted = this.busy || this.zoom < 0.05 ? 0 : this.zoom * (this.place.reach?.(this.eye) || 4.2);
+    const wanted = this.busy || this.passage || this.zoom < 0.05 ? 0 : this.zoom * (this.place.reach?.(this.eye) || 4.2);
     const [backX, up, backZ] = this.behind();
     let clear = 0;
     while (clear < wanted && this.place.roomy(x + backX * (clear + 0.12), y + up * (clear + 0.12), z + backZ * (clear + 0.12))) clear += 0.12;
@@ -706,6 +786,7 @@ export class House {
 
   /** Walking at a door opens it. Walking past one, or standing by it, does not. */
   pushDoor(x, z) {
+    if (this.passage) return;
     const pace = Math.hypot(x, z);
     if (this.spent && this.spent.look.distanceTo(this.eye) > 3.4) this.spent = null;
     for (const act of this.place.acts) {
@@ -777,15 +858,26 @@ export class House {
     const { held } = this;
     this.touches.delete(event.pointerId);
     this.held = null;
-    if (!held || held.walking || held.far > 8 || this.busy || this.paused) return;
+    if (!held || held.walking || held.far > 8 || this.busy || this.paused) return undefined;
     const bounds = this.canvas.getBoundingClientRect();
     const hit = this.pick(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, 1 - ((event.clientY - bounds.top) / bounds.height) * 2));
     if (hit?.act) this.use(hit.act);
-    else if (hit?.floor) this.walk(hit.floor.setY(EYE));
+    else if (hit?.floor) {
+      const { passage } = this;
+      const goal = hit.floor.setY(EYE);
+      if (!this.where().passage) return void this.walk(goal);
+      const { along } = placeIn(passage, passage.root.worldToLocal(goal.clone()));
+      this.walk(goal, null, { along: [...cornersBetween(passage, this.inPassage().along, along).map((corner) => passage.root.localToWorld(corner).setY(EYE)), goal] });
+    }
+    return undefined;
   }
 
   pick(spot) {
     this.ray.setFromCamera(spot, this.camera);
+    if (this.where().passage) {
+      const [first] = this.ray.intersectObject(this.passage.root, true);
+      return first?.object.userData.floor ? { floor: first.point.clone() } : null;
+    }
     for (const { object, point } of this.ray.intersectObject(this.place.root, true)) {
       for (let node = object; node && node !== this.place.root; node = node.parent) {
         const act = this.place.acts.find((entry) => entry.object === node && (!entry.enabled || entry.enabled()));
@@ -816,6 +908,7 @@ export class House {
     const hit = this.pointer && !this.held ? this.pick(this.pointer)?.act : null;
     this.canvas.style.cursor = hit ? 'pointer' : this.held ? 'grabbing' : 'grab';
     if (hit) return this.setHover(hit);
+    if (this.where().passage) return this.setHover(this.path ? null : this.onward());
     const ahead = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
     let [best, least] = [null, 0.5];
     const spot = new THREE.Vector3();
@@ -829,6 +922,16 @@ export class House {
       if (far < (act.reach || 4.2) && angle < least) [best, least] = [act, angle];
     }
     return this.setHover(best);
+  }
+
+  /** Standing still in a passage: the way on, to whichever end you are facing. */
+  onward() {
+    const { passage } = this;
+    const { leg } = this.inPassage();
+    const end = Math.cos(this.yaw - passage.root.rotation.y - leg.yaw) > 0 ? 1 : 0;
+    const { title } = [passage.near, passage.far][end];
+    passage.on ||= [0, 1].map((index) => ({ label: `Walk on to ${[passage.near, passage.far][index].title}`, run: { type: 'do', act: () => this.stroll(index) } }));
+    return title && passage.on[end];
   }
 
   setHover(act) {

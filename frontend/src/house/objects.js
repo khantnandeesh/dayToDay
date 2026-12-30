@@ -10,7 +10,7 @@ import { add, ball, box, canvasOf, crisp, fluted, grounded, group, halo, hash, l
 // --- Doors ---
 
 /** Folder doors carry a tab on top, like the folder they stand for, and wear the colour and painting of the room behind. */
-export function folderDoor(kit, parent, name, at, turn, { back = false, look } = {}) {
+export function folderDoor(kit, parent, name, at, turn, { back = false, bare = false, look } = {}) {
   const door = group(parent, at, turn);
   const color = back ? kit.walnut : kit.paint(look.door);
   // Casing in two steps, on plinth blocks
@@ -22,7 +22,7 @@ export function folderDoor(kit, parent, name, at, turn, { back = false, look } =
   box(door, [1.34, 0.12, 0.2], kit.walnut, [0, 2.215, -0.04], { round: 0.006 });
   box(door, [1.4, 0.04, 0.12], kit.walnut, [0, 2.29, 0.03], { round: 0.01 });
 
-  const leaf = group(door, [-0.55, 0, 0.03]);
+  const leaf = group(bare ? new THREE.Group() : door, [-0.55, 0, 0.03]);
   box(leaf, [1.09, 2.14, 0.05], color, [0.55, 1.08, 0], { round: 0.01 });
   for (const [y, height] of [[0.52, 0.66], [1.44, 0.98]]) {
     // A fielded panel: a rim, a groove, and a raised middle

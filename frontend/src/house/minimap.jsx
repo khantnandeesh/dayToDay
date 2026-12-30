@@ -1,6 +1,6 @@
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { identityOf } from './identity';
-import { WAYS, arrange, spot } from './plan';
+import { GARDEN_HAS, HALL_HAS, WAYS, arrange, spot, treesOf } from './plan';
 
 /** The map, drawn the way an architect draws a plan by hand: ink lines that run past the corners, and a wash of each room's own colour. */
 
@@ -49,7 +49,8 @@ function walls(room, doors, shake) {
   side((value) => spot(room, value, -half), doors.filter((door) => door.side < 0).map((door) => door.along), long);
   side((value) => spot(room, value, half), doors.filter((door) => door.side > 0).map((door) => door.along), long);
   side((value) => spot(room, 0, value - half), [half], half * 2);
-  side((value) => spot(room, long, value - half), room.id === 'hall' ? [half] : [], half * 2);
+  // The round door of the strongroom is wider than the others
+  side((value) => spot(room, long, value - half), room.id === 'hall' ? [half - 0.62, half, half + 0.62] : [], half * 2);
   return lines.map(([a, b]) => stroke(a, b, shake, 0.12)).join('');
 }
 
@@ -63,39 +64,37 @@ function guides({ half, long, ...room }, shake) {
 function Door({ from: [x, y], way, open, ink }) {
   const [dx, dy] = WAYS[way];
   const [sx, sy] = [-dy, dx];
-  const [hinge, latch] = [[x - sx * 0.6, y - sy * 0.6], [x + sx * 0.6, y + sy * 0.6]];
+  const [hinge, latch] = [[x - sx * 0.55, y - sy * 0.55], [x + sx * 0.55, y + sy * 0.55]];
   if (!open) return <path d={`M${join([hinge, latch])}`} stroke={BRASS} strokeWidth="0.3" />;
-  const end = [hinge[0] - dx * 1.2, hinge[1] - dy * 1.2];
+  const end = [hinge[0] - dx * 1.09, hinge[1] - dy * 1.09];
   return (
     <>
-      <path d={`M${join([latch])}A1.2 1.2 0 0 0 ${join([end])}`} stroke={ink} strokeWidth="0.08" strokeDasharray="0.25 0.2" />
+      <path d={`M${join([latch])}A1.09 1.09 0 0 0 ${join([end])}`} stroke={ink} strokeWidth="0.08" strokeDasharray="0.25 0.2" />
       <path d={`M${join([hinge, end])}`} stroke={BRASS} strokeWidth="0.26" />
     </>
   );
 }
 
 function FolderRoom({ room, look, ink, shake }) {
-  const { shelves, length } = arrange(room.children.length, room.files);
-  const scale = room.long / length;
-  const cases = shelves.map((slot) => {
-    const middle = ((length / 2 - slot.z) / length) * room.long;
-    const [near, far] = [middle - 0.94 * scale, middle + 0.94 * scale];
-    const [wall, front] = [slot.side * 2.85, slot.side * 2.05];
-    const books = [0.2, 0.36, 0.5, 0.66, 0.82].map((part) => near + (far - near) * (part + shake(0.03)));
+  const { long } = room;
+  const cases = arrange(room).shelves.map(({ side, along }) => {
+    const [near, far] = [along - 0.95, along + 0.95];
+    const [wall, front] = [side * 2.98, side * 2.5];
+    const books = [0.14, 0.27, 0.36, 0.5, 0.62, 0.71, 0.86].map((part) => near + (far - near) * (part + shake(0.03)));
     return { box: block(room, [Math.min(wall, front), Math.max(wall, front), near, far]), books: books.map((along) => `M${join([spot(room, along, wall), spot(room, along, front)])}`).join('') };
   });
-  const [rugFrom, rugTo] = [1.1, room.long - 1.9];
   return (
     <>
-      <path d={block(room, [-0.85, 0.85, rugFrom, rugTo])} fill={look.door} fillOpacity="0.55" />
-      <path d={`M${join([spot(room, rugFrom + 0.35, 0), spot(room, rugTo - 0.2, 0)])}`} stroke="#f7e6bd" strokeWidth="0.5" strokeDasharray="0.12 0.42" />
-      <g stroke={ink} strokeWidth="0.09">
-        {cases.map((entry) => <path key={entry.box} d={entry.box} fill="#8a5a34" fillOpacity="0.5" />)}
-        <path d={cases.map((entry) => entry.books).join('')} strokeWidth="0.06" />
-        <path d={block(room, [-0.95, 0.95, room.long - 0.75, room.long - 0.2])} fill="#8a5a34" fillOpacity="0.5" />
+      <path d={block(room, [-0.85, 0.85, 1.5, long - 1.1])} fill={look.door} fillOpacity="0.55" />
+      <path d={`M${join([spot(room, 1.8, 0), spot(room, long - 1.3, 0)])}`} stroke="#f7e6bd" strokeWidth="0.5" strokeDasharray="0.12 0.42" />
+      <g stroke={ink} strokeWidth="0.07">
+        {cases.map((entry) => <path key={entry.box} d={entry.box} fill="#8a5a34" fillOpacity="0.55" />)}
+        <path d={cases.map((entry) => entry.books).join('')} strokeWidth="0.05" />
+        <path d={block(room, [-0.7, 0.7, long - 0.5, long - 0.06])} fill="#8a5a34" fillOpacity="0.55" />
+        <path d={block(room, [1.95, 2.8, long - 0.95, long - 0.15])} fill={look.door} fillOpacity="0.45" />
       </g>
-      <circle {...dot(spot(room, room.long - 0.47, 0))} r="0.2" fill={BRASS} />
-      <Plant at={spot(room, room.long - 0.75, -2.2)} size={0.52} ink={ink} shake={shake} />
+      <circle {...dot(spot(room, long - 0.3, 0))} r="0.15" fill={BRASS} />
+      <Plant at={spot(room, long - 0.55, -2.5)} size={0.42} ink={ink} shake={shake} />
     </>
   );
 }
@@ -111,63 +110,79 @@ function Plant({ at: [x, y], size, ink, shake }) {
   return <path d={`M${join([point(0, size)])}${edge}${stems}`} fill="#6f8f4e" fillOpacity="0.55" stroke={ink} strokeWidth="0.07" />;
 }
 
+/** A box from its middle and its size, as things in the hall are listed. */
+const place = ([x, y, width, depth]) => `M${round(x - width / 2)} ${round(y - depth / 2)}h${width}v${depth}h${-width}Z`;
+
 function Hall({ ink, shake }) {
-  const tiles = Array.from({ length: 9 }, (_, index) => -4 + index);
+  const { walk, rug, sofa, table, chair, swing, pots, plants, bowl, cabinet, niches } = HALL_HAS;
+  const tiles = Array.from({ length: 9 }, (_, index) => walk[1] - 3.6 + index * 0.9);
+  const [back, seat] = [sofa[0] + sofa[2] / 2 - 0.25, sofa[3] / 2];
   return (
     <>
-      <path d="M-0.95 -4.7H0.95V4.7H-0.95Z" fill="#f7ead0" fillOpacity="0.8" stroke="#9c4a33" strokeWidth="0.14" />
-      <path d={tiles.map((y) => `M0 ${y - 0.4}L0.4 ${y}L0 ${y + 0.4}L-0.4 ${y}Z`).join('')} fill="#a8432f" fillOpacity="0.75" />
-      <path d="M1.35 -0.75H4.3V1.9H1.35Z" fill="#a3432f" fillOpacity="0.5" />
-      <g stroke={ink} strokeWidth="0.1" fill="#fbf2df">
-        <path d="M3.75 -0.8H4.8V1.95H3.75ZM3.75 0.57H4.55M4.55 -0.8V1.95" />
-        <circle cx="2.7" cy="0.57" r="0.52" />
-        <path d="M1.75 2.35Q2.1 2 2.6 2.4L2.45 3Q2 3.2 1.65 2.95Z" />
-        <path d="M-3.75 1.5H-2.15V2.4H-3.75ZM-3.75 1.5L-2.15 2.4M-2.15 1.5L-3.75 2.4" fill="#c98a24" fillOpacity="0.5" />
-        <path d="M2.5 -4.8H4.3V-4.3H2.5Z" fill="#8a5a34" fillOpacity="0.5" />
+      <path d={place(walk)} fill="#f7ead0" fillOpacity="0.8" stroke="#9c4a33" strokeWidth="0.12" />
+      <path d={tiles.map((y) => `M0 ${round(y - 0.38)}L0.38 ${round(y)}L0 ${round(y + 0.38)}L-0.38 ${round(y)}Z`).join('')} fill="#a8432f" fillOpacity="0.75" />
+      <path d={place(rug)} fill="#a3432f" fillOpacity="0.5" />
+      <g stroke={ink} strokeWidth="0.08" fill="#fbf2df">
+        <path d={`${place(sofa)}M${back} ${sofa[1] - seat}v${sofa[3]}M${sofa[0] - sofa[2] / 2} ${sofa[1]}H${back}`} />
+        <circle cx={table[0]} cy={table[1]} r="0.48" />
+        <path d="M-0.36 -0.34H0.36V0.3Q0 0.5 -0.36 0.3Z" transform={`translate(${chair[0]} ${chair[1]}) rotate(-143)`} />
+        <path d={`${place(swing)}M${swing[0] - swing[2] / 2} ${swing[1] - 0.12}h${swing[2]}`} fill="#c98a24" fillOpacity="0.55" />
+        <path d={place(cabinet)} fill="#8a5a34" fillOpacity="0.55" />
+        <circle cx={bowl[0]} cy={bowl[1]} r="0.27" fill={BRASS} />
+        <circle cx={pots[0]} cy={pots[1]} r="0.3" fill="#a8432f" />
+        <circle cx={pots[0] + 0.02} cy={pots[1]} r="0.14" fill="#a8432f" />
+        {niches.map((x) => <path key={x} d={place([x, -4.36, 0.94, 0.28])} fill="#a34b34" />)}
       </g>
-      <Plant at={[-4.3, 4.2]} size={0.5} ink={ink} shake={shake} />
-      <Plant at={[4.3, 3.3]} size={0.42} ink={ink} shake={shake} />
-      {[-4.3, -1.6, 1.6].map((x, index) => <circle key={x} cx={x} cy={-4.45} r={index ? 0.16 : 0.34} fill={index ? BRASS : '#a8432f'} stroke={ink} strokeWidth="0.06" />)}
-      {/* The round door of the strongroom */}
-      <g stroke={ink} strokeWidth="0.07" transform="translate(0 -5)">
-        <circle r="1.22" fill={BRASS} />
-        {Array.from({ length: 12 }, (_, index) => <ellipse key={index} cx="0" cy="-0.72" rx="0.17" ry="0.38" fill="#8a5a34" transform={`rotate(${index * 30})`} />)}
-        <circle r="0.28" fill="#f0cf86" />
-      </g>
+      {niches.map((x) => <circle key={x} cx={x} cy="-4.34" r="0.09" fill="#f6c559" />)}
+      {plants.map(([x, y, size]) => <Plant key={x} at={[x, y]} size={size * 0.36} ink={ink} shake={shake} />)}
     </>
   );
 }
 
 /** Windows are two thin lines in the wall. */
-const WINDOWS = 'M-4.1 5H-2.1M2.1 5H4.1M5 -1.2V2';
+const WINDOWS = `${HALL_HAS.windows.map(([x, width]) => `M${x - width / 2} 4.5h${width}`).join('')}M5 ${HALL_HAS.side[0] - HALL_HAS.side[1] / 2}v${HALL_HAS.side[1]}`;
 
 function Vault({ room, ink }) {
-  const closets = [2, 4.1, 6.2].flatMap((along) => [-1, 1].map((side) => block(room, [Math.min(side * 2.85, side * 1.9), Math.max(side * 2.85, side * 1.9), along - 0.85, along + 0.85])));
-  const boxes = Array.from({ length: 9 }, (_, index) => `M${join([spot(room, 8.35, -2.4 + index * 0.6), spot(room, 8.85, -2.4 + index * 0.6)])}`).join('');
+  const { long, cupboards } = room;
+  const closets = cupboards.map(({ side, along }) => block(room, [Math.min(side * 2.68, side * 3.26), Math.max(side * 2.68, side * 3.26), along - 0.86, along + 0.86]));
+  const boxes = Array.from({ length: 11 }, (_, index) => `M${join([spot(room, long - 0.3, -3 + index * 0.6), spot(room, long, -3 + index * 0.6)])}`).join('');
   return (
     <>
-      <path d={block(room, [-0.85, 0.85, 0.8, 7.8])} fill="#1f6466" fillOpacity="0.6" />
-      <path d={`M${join([spot(room, 1.1, 0), spot(room, 7.6, 0)])}`} stroke="#f7e6bd" strokeWidth="0.5" strokeDasharray="0.12 0.42" />
-      <g stroke={ink} strokeWidth="0.09">
+      <path d={block(room, [-0.85, 0.85, 1, long - 1])} fill="#1f6466" fillOpacity="0.6" />
+      <path d={`M${join([spot(room, 1.3, 0), spot(room, long - 1.2, 0)])}`} stroke="#f7e6bd" strokeWidth="0.5" strokeDasharray="0.12 0.42" />
+      <g stroke={ink} strokeWidth="0.08">
         {closets.map((closet) => <path key={closet} d={closet} fill="#8a5a34" fillOpacity="0.6" />)}
-        <path d={block(room, [-2.85, 2.85, 8.35, 8.85])} fill={BRASS} fillOpacity="0.7" />
-        <path d={boxes} strokeWidth="0.06" />
+        <path d={block(room, [-3.24, 3.24, long - 0.3, long - 0.02])} fill={BRASS} fillOpacity="0.7" />
+        <path d={boxes} strokeWidth="0.05" />
       </g>
     </>
   );
 }
 
-function Garden({ colors, shake, go }) {
+/** Everything out here stands where it does in the garden you walk through. */
+function Garden({ plan, colors, shake, go }) {
   const { ink, garden } = colors;
+  const { stones, lamps, beds, tulsi, bench, post, wall, gate, ends } = GARDEN_HAS;
+  const blooms = beds.flatMap(([from, to]) => Array.from({ length: Math.floor((to - from) / 0.42) }, (_, index) => [from + 0.25 + index * 0.42, 5.2 + shake(0.2)]));
   return (
-    <g {...go}>
-      <path d="M-9.3 6.1Q-10.4 11 -9.2 17.6Q1 18.9 13 17.7Q14 11 12.9 5.9Q2 6.7 -9.3 6.1Z" fill={garden} fillOpacity="0.55" className="transition-[fill-opacity] group-hover:[fill-opacity:0.9] group-focus-visible:[fill-opacity:0.9]" />
-      <path d="M-9 17.6H-1.6M1.6 17.6H13" stroke="#9c4a33" strokeWidth="0.34" strokeDasharray="1.5 0.22" />
-      {Array.from({ length: 8 }, (_, index) => <ellipse key={index} cx={round(shake(0.22))} cy={6.4 + index * 1.42} rx="0.72" ry="0.44" fill={colors.paper} stroke={ink} strokeWidth="0.07" />)}
-      <path d="M-3.4 8.9H-2.4V9.9H-3.4Z" fill="#a8432f" stroke={ink} strokeWidth="0.08" />
-      <Plant at={[-2.9, 9.4]} size={0.34} ink={ink} shake={shake} />
-      <path d="M3.9 8.4H5.3V9H3.9Z" fill="#8a5a34" fillOpacity="0.7" stroke={ink} strokeWidth="0.08" />
-      {[[-7.6, 9.6, 1.5], [9.2, 8, 1.6], [11, 13.6, 1.7], [-6.4, 14.8, 1.2], [6, 14.4, 1.1]].map(([x, y, size]) => <Plant key={x} at={[x, y]} size={size} ink={ink} shake={shake} />)}
+    <g>
+      <g {...go}>
+        <path d="M-9.8 4.6Q-10.3 11 -9.9 16.6Q1 17.1 12.9 16.6Q13.4 11 12.9 4.6Z" fill={garden} fillOpacity="0.55" className="transition-[fill-opacity] group-hover:[fill-opacity:0.9] group-focus-visible:[fill-opacity:0.9]" />
+        <path d={beds.map(([from, to]) => `M${from} 4.7H${to}V5.8H${from}Z`).join('')} fill="#8a5a34" fillOpacity="0.45" stroke={ink} strokeWidth="0.06" />
+        {blooms.map(([x, y], index) => <circle key={x} cx={round(x)} cy={round(y)} r="0.17" fill={['#c98a24', '#a8325a', '#6f8f4e'][index % 3]} />)}
+        <path d="M-1.85 4.66H1.85V6.4H-1.85Z" fill={colors.paper} stroke={ink} strokeWidth="0.08" />
+        <path d="M0 5L0.5 5.5L0 6L-0.5 5.5Z" fill="#a8432f" fillOpacity="0.7" />
+        {[-1.6, 1.6].map((x) => <circle key={x} cx={x} cy="6.1" r="0.16" fill={ink} />)}
+        {stones.map(([x, y], index) => <ellipse key={y} cx={round(x)} cy={round(y)} rx={round(0.62 + shake(0.05))} ry="0.46" fill={colors.paper} stroke={ink} strokeWidth="0.07" transform={`rotate(${round(shake(12))} ${round(x)} ${round(y)})`} data-step={index} />)}
+        {lamps.map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r="0.15" fill="#f6c559" stroke={ink} strokeWidth="0.06" />)}
+        <path d={place([tulsi[0], tulsi[1], 0.8, 0.8])} fill="#a8432f" stroke={ink} strokeWidth="0.08" />
+        <Plant at={tulsi} size={0.24} ink={ink} shake={shake} />
+        <path d={place([0, 0, 1.4, 0.55])} transform={`translate(${bench[0]} ${bench[1]}) rotate(${round((-bench[2] * 180) / Math.PI)})`} fill="#8a5a34" fillOpacity="0.7" stroke={ink} strokeWidth="0.08" />
+        <path d={place([post[0], post[1], 0.24, 0.42])} fill="#8c2f28" stroke={ink} strokeWidth="0.06" />
+      </g>
+      <path d={`M${-ends} ${wall}H${-gate}M${gate} ${wall}H${ends}`} stroke="#9c4a33" strokeWidth="0.26" strokeDasharray="1.9 0.3" />
+      {[-gate, gate].map((x) => <path key={x} d={place([x, wall, 0.5, 0.5])} fill={BRASS} stroke={ink} strokeWidth="0.08" />)}
+      {treesOf(plan).map(({ x, z, size }) => <Plant key={`${x} ${z}`} at={[x, z]} size={size * 0.95} ink={ink} shake={shake} />)}
     </g>
   );
 }
@@ -179,26 +194,24 @@ const Drawing = memo(function Drawing({ plan, seen, open, night, names, onGo }) 
   const rooms = [...plan.rooms.values()];
   const drawn = useMemo(() => rooms.map((room) => {
     const shake = shaky(room.id);
-    const doors = room.id === 'hall'
-      ? [{ side: -1, along: 6 }]
-      : rooms.filter((child) => child.parent === room.id).map((child) => {
-        const [x, y] = child.path[0];
-        const [dx, dy] = WAYS[room.way];
-        return { along: (x - room.x) * dx + (y - room.y) * dy, side: -(x - room.x) * dy + (y - room.y) * dx < 0 ? -1 : 1 };
-      });
+    const doors = room.id === 'hall' ? [{ side: -1, along: 4.5 - HALL_HAS.drive }] : room.doors || [];
     return { room, shake, look: identityOf(room.id === 'drive' ? null : room.id), walls: walls(room, doors, shake), guides: guides(room, shake) };
     // The rooms only change together with the plan
   }), [plan]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = (id) => id === 'hall' || seen.includes(id);
   const going = (id, name) => onGo && { role: 'button', tabIndex: 0, 'aria-label': `Go to ${name}`, className: 'group cursor-pointer outline-none', onClick: () => onGo(id), onKeyDown: (event) => ['Enter', ' '].includes(event.key) && onGo(id) };
   const corridors = rooms.filter((room) => room.path);
+  const level = corridors.filter((room) => !room.under);
+  const runner = (room) => WASHES[room.id] || identityOf(room.id === 'drive' ? null : room.id).door;
   return (
     <g fill="none" strokeLinecap="butt">
-      <Garden colors={colors} shake={shaky('garden')} go={going('garden', 'the garden')} />
+      <Garden plan={plan} colors={colors} shake={shaky('garden')} go={going('garden', 'the garden')} />
       <g strokeLinejoin="miter">
-        {corridors.map((room) => <path key={room.id} d={`M${join(room.path)}`} stroke={known(room.id) ? ink : colors.faint} strokeWidth="1.5" />)}
-        {corridors.map((room) => <path key={room.id} d={`M${join(room.path)}`} stroke={colors.paper} strokeWidth="1.16" />)}
-        {corridors.map((room) => known(room.id) && <path key={room.id} d={`M${join(room.path)}`} stroke={WASHES[room.id] || identityOf(room.id === 'drive' ? null : room.id).door} strokeOpacity="0.5" strokeWidth="0.42" />)}
+        {level.map((room) => <path key={room.id} d={`M${join(room.path)}`} stroke={known(room.id) ? ink : colors.faint} strokeWidth="1.9" />)}
+        {level.map((room) => <path key={room.id} d={`M${join(room.path)}`} stroke={colors.paper} strokeWidth="1.5" />)}
+        {level.map((room) => known(room.id) && <path key={room.id} d={`M${join(room.path)}`} stroke={runner(room)} strokeOpacity="0.5" strokeWidth="0.8" />)}
+        {/* Where two of them cross, each looks into the other through pierced screens */}
+        <path d={level.flatMap((room) => room.crossings.map(({ at: [x, y] }) => place([x, y, 1.5, 1.5]))).join('')} stroke={ink} strokeWidth="0.16" strokeDasharray="0.14 0.12" />
       </g>
       {drawn.map(({ room, shake, look, walls: lines, guides: pencil }) => {
         const been = known(room.id);
@@ -217,6 +230,16 @@ const Drawing = memo(function Drawing({ plan, seen, open, night, names, onGo }) 
           </g>
         );
       })}
+      {/* One that runs below the house is dashed, as on any plan */}
+      {corridors.map((room) => room.under && (
+        <g key={room.id}>
+          <path d={`M${join(room.path)}`} stroke={colors.paper} strokeOpacity="0.75" strokeWidth="0.75" />
+          <path d={`M${join(room.path)}`} stroke={known(room.id) ? runner(room) : colors.faint} strokeWidth="0.4" strokeDasharray="0.55 0.35" />
+        </g>
+      ))}
+      {/* The round door of the strongroom, from above */}
+      <path d={place([0, -4.5, 2.4, 0.34])} fill={BRASS} stroke={ink} strokeWidth="0.08" />
+      <path d="M-0.75 -4.5Q-0.38 -4.1 0 -4.5Q0.38 -4.1 0.75 -4.5Q0.38 -4.9 0 -4.5Q-0.38 -4.9 -0.75 -4.5Z" fill="#f0cf86" stroke={ink} strokeWidth="0.05" />
       {corridors.map((room) => room.id !== 'vault' && <Door key={room.id} from={room.path[0]} way={wayOut(room.path)} open={open.includes(room.id)} ink={ink} />)}
     </g>
   );

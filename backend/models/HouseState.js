@@ -9,7 +9,7 @@ const houseStateSchema = new mongoose.Schema({
   dark: { type: [String], default: undefined }, // rooms with the lamps off
   seen: { type: [String], default: undefined }, // rooms they have been in
   spot: { type: Object, default: undefined }, // { room, x, z, yaw }
-  plots: { type: [Object], default: undefined }, // { id, parent, x, y, way, long }, in the order the rooms were built
+  plots: { type: [Object], default: undefined }, // { id, parent, x, y, way, long, path, under }: each room and the way to it, in the order they were built
 }, { timestamps: true });
 
 export default mongoose.model('HouseState', houseStateSchema);

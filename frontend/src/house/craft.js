@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { moves } from './merge';
 import { add, ball, box, canvasOf, group, grounded, pad, random, ring, rod } from './kit';
 
@@ -312,10 +313,27 @@ export function cusped(width, height, { spring = 0.6, lobes = 4, step = 0.07 } =
 
 /** A thin line of metal or wood that follows an outline. */
 export function trace(parent, points, radius, material, at) {
-  const path = new THREE.CurvePath();
-  const solid = points.map((point) => new THREE.Vector3(point.x, point.y, 0));
-  for (let index = 1; index < solid.length; index += 1) if (solid[index].distanceTo(solid[index - 1]) > 0.001) path.add(new THREE.LineCurve3(solid[index - 1], solid[index]));
-  return add(parent, new THREE.TubeGeometry(path, points.length * 3, radius, 8), material, at, { shadow: false });
+  const line = points.filter((point, index) => !index || point.distanceTo(points[index - 1]) > 0.001);
+  const AROUND = 5;
+  const [position, normal, uv, index] = [[], [], [], []];
+  line.forEach((point, step) => {
+    const ahead = (line[step + 1] || point).clone().sub(line[step - 1] || point).normalize();
+    for (let side = 0; side <= AROUND; side += 1) {
+      const angle = (side / AROUND) * TURN;
+      const [out, up] = [Math.cos(angle), Math.sin(angle)];
+      position.push(point.x - ahead.y * out * radius, point.y + ahead.x * out * radius, up * radius);
+      normal.push(-ahead.y * out, ahead.x * out, up);
+      uv.push(side / AROUND, step / line.length);
+      const at0 = step * (AROUND + 1) + side;
+      if (step && side) index.push(at0 - AROUND - 2, at0 - 1, at0 - AROUND - 1, at0 - 1, at0, at0 - AROUND - 1);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  return add(parent, geometry, material, at, { shadow: false });
 }
 
 /** A carved panel with a cusped arch cut out of it, a brass line round the opening and a flower in each corner. */
@@ -334,22 +352,17 @@ export function mehrab(kit, parent, [width, height], at, { turn = 0, border = 0.
   return { body, opening };
 }
 
-/** A small brass flower. */
+let bloom = null;
+
+/** A small brass flower. They are all the same one, in different sizes. */
 export function rosette(kit, parent, radius, at, turn = 0) {
-  const flower = group(parent, at, turn);
-  const petal = new THREE.SphereGeometry(1, 12, 8);
-  const leaves = new THREE.InstancedMesh(petal, kit.brass, 8);
-  const place = new THREE.Object3D();
-  for (let index = 0; index < 8; index += 1) {
-    const angle = (index / 8) * TURN;
-    place.position.set(Math.cos(angle) * radius * 0.6, Math.sin(angle) * radius * 0.6, 0);
-    place.rotation.z = angle;
-    place.scale.set(radius * 0.4, radius * 0.2, radius * 0.12);
-    place.updateMatrix();
-    leaves.setMatrixAt(index, place.matrix);
+  if (!bloom) {
+    const petals = Array.from({ length: 8 }, (_, index) => new THREE.SphereGeometry(1, 8, 6).scale(0.4, 0.2, 0.12).translate(0.6, 0, 0).rotateZ((index / 8) * TURN));
+    bloom = mergeGeometries([...petals, new THREE.SphereGeometry(0.22, 10, 8).translate(0, 0, 0.06)]);
+    bloom.userData.shared = true;
   }
-  flower.add(leaves);
-  ball(flower, radius * 0.22, kit.brass, [0, 0, radius * 0.06]);
+  const flower = group(parent, at, turn);
+  add(flower, bloom, kit.brass).scale.setScalar(radius);
   return flower;
 }
 

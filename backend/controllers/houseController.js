@@ -15,7 +15,10 @@ const change = z.strictObject({
   dark: z.array(room).max(ROOMS),
   seen: z.array(room).max(ROOMS),
   spot: z.strictObject({ room, x: metres, z: metres, yaw: z.number().min(-10).max(10) }),
-  plots: z.array(z.strictObject({ id: room, parent: room, x: cell, y: cell, way: z.number().int().min(0).max(3), long: z.number().int().min(6).max(40) })).max(ROOMS),
+  plots: z.array(z.strictObject({
+    id: room, parent: room, x: cell, y: cell, way: z.number().int().min(0).max(3), long: z.number().int().min(6).max(1000),
+    path: z.array(z.tuple([cell, cell])).min(2).max(200).optional(), under: z.boolean().optional(),
+  })).max(ROOMS),
 }).partial();
 
 /** The house as it was left, and the rooms it has now. Nothing about the vault is in here. */
