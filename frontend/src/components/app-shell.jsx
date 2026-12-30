@@ -1,17 +1,20 @@
-import { Suspense, useState } from 'react';
-import { Bot, Box, ChevronsUpDown, HardDrive, Home, KeyRound, LogOut, Monitor, Moon, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { Suspense, lazy, useState } from 'react';
+import { Bot, Box, ChevronsUpDown, HardDrive, Home, KeyRound, LogOut, Monitor, Moon, ScanQrCode, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CommandMenu } from '@/components/command-menu';
 import { Logo } from '@/components/logo';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/context/auth';
 import { MOD } from '@/lib/platform';
+
+const ScanDialog = lazy(() => import('@/components/scan-dialog'));
 
 const LINKS = [
   { label: 'Home', to: '/', icon: Home },
@@ -98,6 +101,7 @@ function AppSidebar({ links, onSearch }) {
 function UserMenu() {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useTheme();
+  const [scanning, setScanning] = useState(false);
   const initials = user.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
 
   return (
@@ -124,12 +128,19 @@ function UserMenu() {
               <DropdownMenuRadioItem value="system">System <Monitor className="ml-auto" /></DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setScanning(true)}>
+              <ScanQrCode />
+              Scan QR code
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={logout}>
               <LogOut />
               Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <Dialog open={scanning} onOpenChange={setScanning}>
+          {scanning && <Suspense fallback={null}><ScanDialog close={() => setScanning(false)} /></Suspense>}
+        </Dialog>
       </SidebarMenuItem>
     </SidebarMenu>
   );

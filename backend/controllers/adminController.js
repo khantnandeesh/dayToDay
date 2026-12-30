@@ -7,6 +7,7 @@ import HouseState from '../models/HouseState.js';
 import McpGrant from '../models/McpGrant.js';
 import McpOAuthClient from '../models/McpOAuthClient.js';
 import Session from '../models/Session.js';
+import ScreenLink from '../models/ScreenLink.js';
 import SystemSetting from '../models/SystemSetting.js';
 import User from '../models/User.js';
 import VaultAccessLink from '../models/VaultAccessLink.js';
@@ -133,6 +134,7 @@ export async function deleteUser(req, res) {
     VaultAccessLink.deleteMany({ user: user._id }),
     HouseState.deleteMany({ user: user._id }),
     AuthToken.deleteMany({ user: user._id }),
+    ScreenLink.deleteMany({ user: user._id }),
     McpGrant.deleteMany({ user: user._id }),
   ]);
   await user.deleteOne();

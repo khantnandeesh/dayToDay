@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Laptop, Smartphone } from 'lucide-react';
+import { Suspense, lazy, useState } from 'react';
+import { Laptop, ScanQrCode, Smartphone, Tv } from 'lucide-react';
 import { toast } from 'sonner';
 import { CodeInput } from '@/components/code-input';
 import { CopyButton } from '@/components/copy-button';
@@ -17,6 +17,8 @@ import { useDialogs } from '@/context/dialogs';
 import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api';
 import { ago, eventLabel } from '@/lib/format';
+
+const ScanDialog = lazy(() => import('@/components/scan-dialog'));
 
 export default function Settings() {
   return (
@@ -203,6 +205,7 @@ function TotpSetup({ setup, onDone }) {
 }
 
 function Devices() {
+  const [scanning, setScanning] = useState(false);
   const { data, error, reload } = useResource('/auth/sessions');
   if (error) return <LoadError error={error} retry={reload} />;
   if (!data) return <LoadingRows rows={2} />;
@@ -211,7 +214,7 @@ function Devices() {
     <div className="grid gap-3">
       <ItemGroup className="gap-2">
         {data.sessions.map((session) => {
-          const Icon = session.deviceType === 'mobile' || session.deviceType === 'tablet' ? Smartphone : Laptop;
+          const Icon = session.deviceType === 'smarttv' ? Tv : session.deviceType === 'mobile' || session.deviceType === 'tablet' ? Smartphone : Laptop;
           return (
             <Item key={session.id} variant="outline" size="sm" role="listitem">
               <ItemMedia variant="icon"><Icon /></ItemMedia>
@@ -224,7 +227,13 @@ function Devices() {
           );
         })}
       </ItemGroup>
-      {data.sessions.length > 1 && <Button variant="outline" size="sm" className="w-fit" onClick={() => act(() => api.post('/auth/sessions/revoke-others'), 'Other devices signed out')}>Sign out all others</Button>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => setScanning(true)}><ScanQrCode /> Add a TV</Button>
+        {data.sessions.length > 1 && <Button variant="outline" size="sm" onClick={() => act(() => api.post('/auth/sessions/revoke-others'), 'Other devices signed out')}>Sign out all others</Button>}
+      </div>
+      <Dialog open={scanning} onOpenChange={setScanning}>
+        {scanning && <Suspense fallback={null}><ScanDialog close={() => setScanning(false)} /></Suspense>}
+      </Dialog>
     </div>
   );
 }

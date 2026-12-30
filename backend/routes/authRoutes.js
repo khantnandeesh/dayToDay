@@ -1,5 +1,6 @@
 import express from 'express';
 import * as auth from '../controllers/authController.js';
+import * as screen from '../controllers/screenController.js';
 import { handle } from '../lib/http.js';
 import { ipLimit } from '../lib/limiter.js';
 import { protect } from '../middleware/auth.js';
@@ -14,11 +15,15 @@ router.post('/verify', strict, handle(auth.verifyLogin));
 router.post('/resend', strict, handle(auth.resendCode));
 router.post('/forgot', strict, handle(auth.forgotPassword));
 router.post('/reset', strict, handle(auth.resetPassword));
+router.post('/screen', strict, handle(screen.show));
+router.post('/screen/wait', ipLimit(400), handle(screen.wait));
 
 router.use(protect);
 router.get('/me', handle(auth.me));
 router.patch('/me', handle(auth.updateMe));
 router.post('/logout', handle(auth.logout));
+router.post('/screen/look', strict, handle(screen.look));
+router.post('/screen/answer', strict, handle(screen.answer));
 router.post('/password', handle(auth.changePassword));
 router.get('/sessions', handle(auth.listSessions));
 router.delete('/sessions/:id', handle(auth.revokeSession));

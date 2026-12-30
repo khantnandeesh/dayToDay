@@ -101,6 +101,10 @@
 }
 
 @layer base {
+  /* Read from the sofa: everything is larger on a TV. */
+  html.tv {
+    font-size: max(16px, 1.3vw);
+  }
   * {
     @apply border-border outline-ring/50;
   }

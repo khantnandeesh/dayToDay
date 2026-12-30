@@ -4,6 +4,7 @@ import { AppShell } from '@/components/app-shell';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/context/auth';
 import { VaultProvider } from '@/context/vault';
+import { isTv, visit } from '@/lib/screen';
 import Home from '@/pages/home';
 import { ForgotPassword, Login, Register, ResetPassword } from '@/pages/auth';
 
@@ -14,6 +15,7 @@ const House = lazy(() => import('@/pages/house'));
 const Settings = lazy(() => import('@/pages/settings'));
 const Admin = lazy(() => import('@/pages/admin'));
 const Connect = lazy(() => import('@/pages/connect'));
+const LinkScreen = lazy(() => import('@/pages/link'));
 const SharedFile = lazy(() => import('@/pages/shared-file'));
 const VaultLink = lazy(() => import('@/pages/vault-link'));
 
@@ -39,6 +41,9 @@ function SignedOut() {
   return user ? <Navigate to={state?.from || '/'} replace /> : <Outlet />;
 }
 
+/** A TV goes straight into the house. */
+const Start = () => (isTv && !visit.entered ? <Navigate to="/3d" replace /> : <Home />);
+
 export default function App() {
   return (
     <Suspense fallback={<Loading />}>
@@ -55,10 +60,11 @@ export default function App() {
 
         <Route element={<SignedIn />}>
           <Route path="/connect" element={<Connect />} />
+          <Route path="/link" element={<LinkScreen />} />
           <Route element={<VaultProvider><Outlet /></VaultProvider>}>
             <Route path="/3d" element={<House />} />
             <Route element={<AppShell />}>
-              <Route index element={<Home />} />
+              <Route index element={<Start />} />
               <Route path="/vault" element={<Vault />} />
               <Route path="/drive" element={<Drive />} />
               <Route path="/ai" element={<Ai />} />

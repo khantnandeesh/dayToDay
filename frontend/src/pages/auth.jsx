@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { ScanQrCode } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AuthLayout } from '@/components/auth-layout';
 import { CodeInput } from '@/components/code-input';
+import { ScreenLogin } from '@/components/screen-login';
 import { PasswordInput, PasswordStrength } from '@/components/password-input';
 import { SubmitButton } from '@/components/submit-button';
 import { Button } from '@/components/ui/button';
@@ -12,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/auth';
 import { useResource } from '@/hooks/use-resource';
 import { api } from '@/lib/api';
+import { isTv } from '@/lib/screen';
 
 /** Runs a form action and keeps its busy and error state. */
 function useSubmit(action) {
@@ -37,6 +40,7 @@ export function Login() {
   const { data: config } = useResource('/auth/config');
   const [form, setForm] = useState({ email: '', password: '', remember: false });
   const [challenge, setChallenge] = useState(null);
+  const [byPhone, setByPhone] = useState(isTv);
 
   const { busy, error, submit } = useSubmit(async () => {
     const result = await api.post('/auth/login', form);
@@ -45,6 +49,8 @@ export function Login() {
   });
 
   if (challenge) return <Verify {...challenge} email={form.email} onBack={() => setChallenge(null)} />;
+
+  if (byPhone) return <ScreenLogin onBack={() => setByPhone(false)} />;
 
   return (
     <AuthLayout
@@ -74,7 +80,11 @@ export function Login() {
               {error.message} {error.data?.reset && <Link to="/forgot-password" className="underline underline-offset-4">Reset password</Link>}
             </FieldError>
           )}
-          <SubmitButton busy={busy}>Sign in</SubmitButton>
+          <div className="grid gap-2">
+            <SubmitButton busy={busy}>Sign in</SubmitButton>
+            {/* For screens that are awkward to type on. A phone would have to scan itself. */}
+            <Button type="button" variant="ghost" className="max-md:hidden" onClick={() => setByPhone(true)}><ScanQrCode /> Sign in with your phone</Button>
+          </div>
         </FieldGroup>
       </form>
     </AuthLayout>

@@ -19,6 +19,7 @@ import { buildFolder, buildHome, buildVault } from '@/house/places';
 import { Sound } from '@/house/sound';
 import { api } from '@/lib/api';
 import { makeCover } from '@/lib/covers';
+import { isTv, visit } from '@/lib/screen';
 import { kindFromName } from '@/lib/file-source';
 import { Preview } from '@/pages/drive';
 import { Details, Editor, Setup, Unlock } from '@/pages/vault';
@@ -214,6 +215,8 @@ export default function HousePage() {
     await goHome(spot?.room === 'hall' ? { spot } : {});
   });
 
+  useEffect(() => { visit.entered = true; }, []);
+
   // Nothing is lost when the page is closed or put away
   useEffect(() => {
     const keep = () => document.hidden && memory.current?.save({ keepalive: true });
@@ -378,7 +381,7 @@ export default function HousePage() {
               {focus.also && <Button variant="outline" className={`shadow-lg ${PANEL}`} onClick={() => house.current?.useAlso(house.current.focus)}>{focus.also}</Button>}
             </div>
           )}
-          {welcome && <p className="rounded-lg sm:mx-48 border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">Press and hold to walk, drag to look, walk into doors to open them. Scroll or pinch to zoom out.<span className="max-md:hidden"> W A S D works too.</span></p>}
+          {welcome && <p className="rounded-lg sm:mx-48 border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">{isTv ? 'The arrows on your remote walk and turn, and OK opens things. Walk into doors to open them.' : <>Press and hold to walk, drag to look, walk into doors to open them. Scroll or pinch to zoom out.<span className="max-md:hidden"> W A S D works too.</span></>}</p>}
           {place.hidden > 0 && <p className="rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur">{place.hidden} more did not fit in this room. See them all in the normal Drive.</p>}
         </div>
       )}

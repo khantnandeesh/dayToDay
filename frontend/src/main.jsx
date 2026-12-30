@@ -6,10 +6,13 @@ import App from './App.jsx';
 import { Toaster } from '@/components/ui/sonner';
 import { AuthProvider } from '@/context/auth';
 import { DialogsProvider } from '@/context/dialogs';
+import { isTv } from '@/lib/screen';
 import './index.css';
 
 // Older versions kept the session token here.
 for (const key of ['token', 'user', 'admin_token', 'admin_user']) localStorage.removeItem(key);
+
+document.documentElement.classList.toggle('tv', isTv);
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
