@@ -32,7 +32,16 @@ async function image(url, options) {
   if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
   return asTexture(await createImageBitmap(await answer.blob(), { ...PLAIN, imageOrientation: 'flipY', ...options }));
 }
-const things = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+/** Some televisions do not let a page run WebAssembly. There the models are unpacked in plain JavaScript, only slower. */
+const unpacker = Promise.resolve(MeshoptDecoder.ready).then(
+  () => (MeshoptDecoder.supported ? MeshoptDecoder : Promise.reject(new Error('No WebAssembly')))
+).catch(async () => (await import('./meshopt')).MeshoptDecoder);
+const things = new GLTFLoader().setMeshoptDecoder({
+  supported: true,
+  ready: unpacker,
+  decodeGltfBufferAsync: async (...parts) => (await unpacker).decodeGltfBufferAsync(...parts),
+});
 // Pictures inside a model are unpacked from memory: fetching them back, as usual, is not allowed by the site's security rules.
 things.register((parser) => {
   parser.textureLoader = new THREE.TextureLoader(parser.options.manager);

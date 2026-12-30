@@ -452,7 +452,7 @@ export async function drawPlan(list, saved = [], rest = async () => {}, more = n
   const most = (pick, index, start) => all.reduce((value, area) => pick(value, area[index]), start);
   return {
     rooms,
-    bounds: [most(Math.min, 0, EDGE[0]) - 3, most(Math.max, 1, EDGE[1]) + 3, most(Math.min, 2, -22) - 3, most(Math.max, 3, EDGE[3]) + 2],
+    bounds: [most(Math.min, 0, EDGE[0]) - 3, most(Math.max, 1, EDGE[1]) + 7, most(Math.min, 2, -22) - 3, most(Math.max, 3, EDGE[3]) + 2],
     plots: order.map(({ id, parent, x, y, way, long, path, under }) => ({ id, parent, x, y, way, long, path, ...(under && { under }) })),
   };
 }

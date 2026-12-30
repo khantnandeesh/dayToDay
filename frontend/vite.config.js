@@ -3,13 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import oldBrowsers from './old-browsers.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const backend = 'http://127.0.0.1:5000';
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), oldBrowsers()],
   worker: { format: 'es' },
   resolve: { alias: { '@': path.resolve(root, 'src') } },
   server: {

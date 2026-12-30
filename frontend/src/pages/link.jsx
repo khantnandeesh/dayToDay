@@ -24,7 +24,7 @@ export default function LinkScreen() {
     let left = false;
     api.post('/auth/screen/look', { code })
       .then((data) => !left && setFound(data))
-      .catch((error) => !left && setEnd({ title: 'This code does not work', text: error.message }));
+      .catch((error) => !left && setEnd({ title: 'This code does not work', text: error.status === 410 ? error.message : 'Scan the code on your TV again.' }));
     return () => { left = true; };
   }, [code]);
 
